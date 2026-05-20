@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="../colors_and_type.css">
+<style>
+  body { padding: 20px; background: var(--sa-surface);}
+  .card { background: white; border-radius: 12px; border: 1px solid var(--sa-border); padding: 16px; box-shadow: var(--sa-shadow-1); display:flex; align-items:center; gap:14px; max-width: 420px;}
+  .ring { width: 48px; height: 48px; border-radius: 999px; position:relative; flex-shrink:0;}
+  .ring svg { transform: rotate(-90deg);}
+  .ring .val { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font-family:'JetBrains Mono'; font-weight:600; font-size: 12px; color: var(--sa-fg-1);}
+  .meta { flex:1;}
+  .subj { font: var(--sa-text-h3); color: var(--sa-fg-1);}
+  .teacher { font: var(--sa-text-body-sm); color: var(--sa-fg-2); margin-top:2px;}
+  .live { display:inline-flex; align-items:center; gap:5px; background: #E3F7F6; color:#0B8A86; padding: 3px 8px; border-radius: 999px; font-family:'Inter'; font-weight: 600; font-size: 10px; letter-spacing:0.05em;}
+  .live .dot { width: 6px; height: 6px; border-radius: 999px; background:#0EA5A0; animation: blink 1.2s infinite;}
+  @keyframes blink { 0%,100% { opacity:1;} 50% { opacity: 0.35;}}
+</style></head><body>
+<div class="card">
+  <div class="ring">
+    <svg width="48" height="48" viewBox="0 0 48 48">
+      <circle cx="24" cy="24" r="20" stroke="#E2E8F0" stroke-width="4" fill="none"/>
+      <circle cx="24" cy="24" r="20" stroke="#16A34A" stroke-width="4" fill="none" stroke-dasharray="125.6" stroke-dashoffset="22" stroke-linecap="round"/>
+    </svg>
+    <div class="val">82%</div>
+  </div>
+  <div class="meta">
+    <div class="subj">Data Structures</div>
+    <div class="teacher">CS-204 · Dr. Haddad</div>
+  </div>
+  <span class="live"><span class="dot"></span>LIVE</span>
+</div>
+</body></html>

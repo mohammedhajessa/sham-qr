@@ -1,0 +1,159 @@
+/* =====================================================================
+   SmartAttend Design Tokens
+   All foundation variables for the SmartAttend attendance system.
+   Import this file first in any HTML surface.
+   ===================================================================== */
+
+@import url('https://fonts.googleapis.com/css2?family=Sora:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap');
+
+:root {
+  /* -------------------------------------------------------------------
+     COLOR — brand / structural
+     ------------------------------------------------------------------- */
+  --sa-primary:            #1B3F7A;   /* Primary Blue — institutional anchor */
+  --sa-primary-hover:      #163264;
+  --sa-primary-pressed:    #112654;
+  --sa-primary-soft:       #E8EEF7;   /* primary @ ~12% for tinted backgrounds */
+
+  --sa-accent:             #0EA5A0;   /* Accent Teal — active, verified, live */
+  --sa-accent-hover:       #0B8A86;
+  --sa-accent-soft:        #E3F7F6;
+
+  /* -------------------------------------------------------------------
+     COLOR — semantic / status (only on status surfaces, never decorative)
+     ------------------------------------------------------------------- */
+  --sa-success:            #16A34A;
+  --sa-success-soft:       #DCFCE7;
+  --sa-success-fg:         #14532D;
+
+  --sa-warning:            #D97706;
+  --sa-warning-soft:       #FEF3C7;
+  --sa-warning-fg:         #78350F;
+
+  --sa-danger:             #DC2626;
+  --sa-danger-soft:        #FEE2E2;
+  --sa-danger-fg:          #7F1D1D;
+
+  /* -------------------------------------------------------------------
+     COLOR — neutrals (cool slate ramp)
+     ------------------------------------------------------------------- */
+  --sa-dark-bg:            #0F172A;   /* dark mode base */
+  --sa-surface:            #F8FAFC;   /* page backgrounds */
+  --sa-card:               #FFFFFF;   /* card backgrounds */
+  --sa-border:             #E2E8F0;   /* dividers, subtle borders */
+  --sa-border-strong:      #CBD5E1;   /* input borders, pronounced dividers */
+  --sa-fg-1:               #1E293B;   /* primary body text */
+  --sa-fg-2:               #64748B;   /* labels, hints, secondary */
+  --sa-fg-3:               #94A3B8;   /* disabled, tertiary */
+  --sa-fg-inverse:         #FFFFFF;   /* text on primary/accent */
+
+  /* -------------------------------------------------------------------
+     TYPOGRAPHY — families
+     ------------------------------------------------------------------- */
+  --sa-font-display:       'Sora', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --sa-font-body:          'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --sa-font-mono:          'JetBrains Mono', ui-monospace, 'SF Mono', Consolas, monospace;
+
+  /* -------------------------------------------------------------------
+     TYPOGRAPHY — scale (semantic)
+     ------------------------------------------------------------------- */
+  --sa-text-display: 700 40px/1.1   var(--sa-font-display);   /* hero numerals, session QR code label */
+  --sa-text-h1:      600 28px/1.2   var(--sa-font-display);   /* page titles */
+  --sa-text-h2:      600 22px/1.25  var(--sa-font-display);   /* section headers */
+  --sa-text-h3:      600 18px/1.3   var(--sa-font-display);   /* card titles */
+  --sa-text-body-lg: 400 17px/1.5   var(--sa-font-body);      /* primary body mobile */
+  --sa-text-body:    400 15px/1.5   var(--sa-font-body);      /* primary body web */
+  --sa-text-body-sm: 400 13px/1.45  var(--sa-font-body);      /* secondary body */
+  --sa-text-label:   500 13px/1.3   var(--sa-font-body);      /* field labels, table headers */
+  --sa-text-caption: 500 11px/1.3   var(--sa-font-body);      /* tiniest UI text */
+  --sa-text-button:  600 15px/1     var(--sa-font-body);      /* button labels */
+  --sa-text-pill:    600 11px/1     var(--sa-font-body);      /* UPPERCASE status pills */
+  --sa-text-mono-sm: 500 13px/1.3   var(--sa-font-mono);      /* codes, scores */
+  --sa-text-mono-lg: 600 20px/1.2   var(--sa-font-mono);      /* session code under QR */
+
+  /* -------------------------------------------------------------------
+     SPACING — 4px base grid
+     ------------------------------------------------------------------- */
+  --sa-s-1:  4px;
+  --sa-s-2:  8px;
+  --sa-s-3:  12px;
+  --sa-s-4:  16px;
+  --sa-s-5:  24px;
+  --sa-s-6:  32px;
+  --sa-s-7:  48px;
+  --sa-s-8:  64px;
+
+  /* -------------------------------------------------------------------
+     RADII
+     ------------------------------------------------------------------- */
+  --sa-radius-sm:   6px;     /* small chips, inputs inline */
+  --sa-radius-md:   8px;     /* buttons, inputs */
+  --sa-radius-lg:   12px;    /* cards, modals */
+  --sa-radius-pill: 999px;   /* pills, avatars, segmented */
+
+  /* -------------------------------------------------------------------
+     SHADOWS
+     ------------------------------------------------------------------- */
+  --sa-shadow-1: 0 1px 2px rgba(15, 23, 42, 0.04), 0 2px 8px rgba(15, 23, 42, 0.06);
+  --sa-shadow-2: 0 8px 24px rgba(15, 23, 42, 0.12), 0 2px 6px rgba(15, 23, 42, 0.06);
+  --sa-shadow-live: 0 0 0 2px rgba(14, 165, 160, 0.35), 0 8px 24px rgba(14, 165, 160, 0.18);
+
+  /* -------------------------------------------------------------------
+     MOTION
+     ------------------------------------------------------------------- */
+  --sa-ease-out:      cubic-bezier(0.2, 0.8, 0.2, 1);
+  --sa-ease-inout:    cubic-bezier(0.4, 0.0, 0.2, 1);
+  --sa-dur-fast:      150ms;
+  --sa-dur-med:       220ms;
+  --sa-dur-slow:      400ms;
+
+  /* -------------------------------------------------------------------
+     FOCUS RING
+     ------------------------------------------------------------------- */
+  --sa-focus-ring: 0 0 0 2px var(--sa-card), 0 0 0 4px var(--sa-accent);
+}
+
+/* =====================================================================
+   Dark mode (optional surface — applied via [data-theme="dark"] root)
+   ===================================================================== */
+[data-theme="dark"] {
+  --sa-surface:       #0F172A;
+  --sa-card:          #1E293B;
+  --sa-border:        #334155;
+  --sa-border-strong: #475569;
+  --sa-fg-1:          #F1F5F9;
+  --sa-fg-2:          #94A3B8;
+  --sa-fg-3:          #64748B;
+  --sa-primary-soft:  #1A2B4A;
+  --sa-accent-soft:   #0C3E3D;
+  --sa-success-soft:  #0D2818;
+  --sa-warning-soft:  #3A2406;
+  --sa-danger-soft:   #3A0E0E;
+  --sa-shadow-1: 0 1px 2px rgba(0, 0, 0, 0.3), 0 2px 8px rgba(0, 0, 0, 0.4);
+  --sa-shadow-2: 0 8px 24px rgba(0, 0, 0, 0.5), 0 2px 6px rgba(0, 0, 0, 0.3);
+}
+
+/* =====================================================================
+   Base element styles — apply automatically when included
+   ===================================================================== */
+body {
+  font: var(--sa-text-body);
+  color: var(--sa-fg-1);
+  background: var(--sa-surface);
+  margin: 0;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+h1 { font: var(--sa-text-h1); color: var(--sa-fg-1); margin: 0 0 var(--sa-s-4); letter-spacing: -0.01em; }
+h2 { font: var(--sa-text-h2); color: var(--sa-fg-1); margin: 0 0 var(--sa-s-3); letter-spacing: -0.005em; }
+h3 { font: var(--sa-text-h3); color: var(--sa-fg-1); margin: 0 0 var(--sa-s-2); }
+p  { font: var(--sa-text-body); color: var(--sa-fg-1); margin: 0 0 var(--sa-s-3); }
+small { font: var(--sa-text-body-sm); color: var(--sa-fg-2); }
+code, kbd { font: var(--sa-text-mono-sm); color: var(--sa-fg-1); }
+
+*:focus-visible {
+  outline: none;
+  box-shadow: var(--sa-focus-ring);
+  border-radius: var(--sa-radius-sm);
+}

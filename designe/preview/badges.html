@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="../colors_and_type.css">
+<style>
+  body { padding: 20px; background: var(--sa-card); display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
+  .pill { display:inline-flex; align-items:center; gap:6px; padding: 5px 12px; border-radius: 999px; font-family: 'Inter'; font-weight: 600; font-size: 11px; letter-spacing: 0.05em; }
+  .present { background: #DCFCE7; color: #14532D; }
+  .late    { background: #FEF3C7; color: #78350F; }
+  .absent  { background: #FEE2E2; color: #7F1D1D; }
+  .live    { background: #E3F7F6; color: #0B8A86; }
+  .dot { width:6px; height:6px; border-radius:999px; background: currentColor;}
+  .score { display:inline-flex; align-items:center; justify-content:center; min-width:40px; padding: 3px 8px; border-radius: 6px; font-family: 'JetBrains Mono'; font-weight: 600; font-size: 12px; }
+  .s-hi { background:#DCFCE7; color:#14532D;}
+  .s-md { background:#FEF3C7; color:#78350F;}
+  .s-lo { background:#FEE2E2; color:#7F1D1D;}
+  .ver { display:inline-flex; align-items:center; gap:4px; font-family:'Inter'; font-size:13px; color: var(--sa-fg-1); padding:4px 8px; border-radius:6px; background:#F1F5F9;}
+</style></head><body>
+<span class="pill present"><span class="dot"></span>PRESENT</span>
+<span class="pill late"><span class="dot"></span>LATE</span>
+<span class="pill absent"><span class="dot"></span>ABSENT</span>
+<span class="pill live"><span class="dot" style="background:#0EA5A0"></span>LIVE</span>
+<span class="score s-hi">95</span>
+<span class="score s-md">72</span>
+<span class="score s-lo">44</span>
+<span class="ver">✅ QR  ✅ Sound</span>
+<span class="ver">✅ QR  ❌ Sound</span>
+</body></html>

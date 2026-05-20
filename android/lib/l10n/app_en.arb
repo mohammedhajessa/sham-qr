@@ -1,0 +1,76 @@
+{
+  "@@locale": "en",
+  "appName": "Sham Attendance",
+  "signIn": "Sign In",
+  "email": "Email",
+  "password": "Password",
+  "myGroups": "My Groups",
+  "markAttendance": "Mark Attendance",
+  "attendanceHistory": "Attendance History",
+  "profile": "Profile",
+  "present": "Present",
+  "flagged": "Flagged",
+  "absent": "Absent",
+  "noGroups": "No groups enrolled",
+  "noHistory": "No attendance records yet",
+  "qrCode": "QR Code",
+  "ultrasound": "Ultrasound",
+  "submitting": "Submitting...",
+  "done": "Done",
+  "goBack": "Go Back",
+  "retry": "Retry",
+  "logout": "Sign Out",
+  "studentNo": "Student No.",
+  "universityNumber": "University No.",
+  "level": "Level",
+  "department": "Department",
+  "college": "College",
+  "activeSession": "Active Session",
+  "noActiveSession": "No active session right now",
+  "attendancePercent": "Attendance",
+  "errorNetwork": "Cannot reach server. Check your network.",
+  "errorInvalidCredentials": "Incorrect email or password.",
+  "errorDeviceMismatch": "Device mismatch. Contact your teacher.",
+  "errorQrExpired": "QR code expired. Ask teacher to refresh.",
+  "errorNotEnrolled": "You are not enrolled in this group.",
+  "language": "Language",
+  "arabic": "Arabic",
+  "english": "English",
+  "greeting": "Hello, {name}",
+  "@greeting": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "sessionsAttended": "{attended} of {total} sessions",
+  "@sessionsAttended": {
+    "placeholders": {
+      "attended": { "type": "int" },
+      "total": { "type": "int" }
+    }
+  },
+  "teacher": "Prof. {name}",
+  "@teacher": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "scanInstruction": "Point camera at the QR code displayed by your teacher",
+  "attendanceRecorded": "Attendance Recorded",
+  "attendanceFlagged": "Attendance Flagged",
+  "markedPresent": "You have been marked PRESENT.",
+  "flaggedReview": "Attendance flagged for review.",
+  "submissionFailed": "Submission Failed",
+  "micError": "Mic Error",
+  "micLoading": "Mic...",
+  "deviceBound": "Bound device: This device ✓",
+  "logoutConfirm": "Sign out?",
+  "cancel": "Cancel",
+  "filterAll": "All",
+  "scoreLabel": "{score}/100",
+  "@scoreLabel": {
+    "placeholders": {
+      "score": { "type": "int" }
+    }
+  }
+}

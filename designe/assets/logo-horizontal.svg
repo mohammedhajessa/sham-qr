@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 56" fill="none">
+  
+  <g transform="translate(4,4)">
+    <path d="M24 0 L46 6 V22 C46 34 36 43 24 48 C12 43 2 34 2 22 V6 Z" stroke="#1B3F7A" stroke-width="2.5" stroke-linejoin="round" fill="#FFFFFF"></path>
+    <rect x="11" y="22" width="7" height="7" rx="1.2" stroke="#1B3F7A" stroke-width="1.6" fill="none"></rect>
+    <rect x="13" y="24" width="3" height="3" fill="#1B3F7A"></rect>
+    <rect x="30" y="22" width="7" height="7" rx="1.2" stroke="#1B3F7A" stroke-width="1.6" fill="none"></rect>
+    <rect x="32" y="24" width="3" height="3" fill="#1B3F7A"></rect>
+    <rect x="11" y="33" width="7" height="7" rx="1.2" stroke="#1B3F7A" stroke-width="1.6" fill="none"></rect>
+    <rect x="13" y="35" width="3" height="3" fill="#1B3F7A"></rect>
+    <rect x="22" y="25" width="2" height="2" fill="#1B3F7A"></rect>
+    <rect x="25" y="28" width="2" height="2" fill="#1B3F7A"></rect>
+    <rect x="22" y="35" width="2" height="2" fill="#1B3F7A"></rect>
+    <rect x="30" y="34" width="2" height="2" fill="#1B3F7A"></rect>
+    <rect x="33" y="37" width="2" height="2" fill="#1B3F7A"></rect>
+    <path d="M18 16 Q24 13 30 16" stroke="#0EA5A0" stroke-width="1.8" stroke-linecap="round" fill="none"></path>
+    <path d="M15 12 Q24 7 33 12" stroke="#0EA5A0" stroke-width="1.8" stroke-linecap="round" fill="none" opacity="0.7"></path>
+  </g>
+  
+  <text x="62" y="36" font-family="Sora, system-ui, sans-serif" font-weight="700" font-size="22" fill="#1B3F7A" letter-spacing="-0.5">SmartAttend</text>
+</svg>

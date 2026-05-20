@@ -1,0 +1,76 @@
+{
+  "@@locale": "ar",
+  "appName": "حضور شام",
+  "signIn": "تسجيل الدخول",
+  "email": "البريد الإلكتروني",
+  "password": "كلمة المرور",
+  "myGroups": "مجموعاتي",
+  "markAttendance": "تسجيل الحضور",
+  "attendanceHistory": "سجل الحضور",
+  "profile": "الملف الشخصي",
+  "present": "حاضر",
+  "flagged": "مُعلَّق",
+  "absent": "غائب",
+  "noGroups": "لا توجد مجموعات مسجلة",
+  "noHistory": "لا توجد سجلات حضور بعد",
+  "qrCode": "رمز QR",
+  "ultrasound": "الصوت فوق السمعي",
+  "submitting": "جاري الإرسال...",
+  "done": "تم",
+  "goBack": "رجوع",
+  "retry": "إعادة المحاولة",
+  "logout": "تسجيل الخروج",
+  "studentNo": "رقم الطالب",
+  "universityNumber": "الرقم الجامعي",
+  "level": "المستوى",
+  "department": "القسم",
+  "college": "الكلية",
+  "activeSession": "جلسة نشطة",
+  "noActiveSession": "لا توجد جلسة نشطة الآن",
+  "attendancePercent": "نسبة الحضور",
+  "errorNetwork": "تعذر الاتصال بالخادم. تحقق من الشبكة.",
+  "errorInvalidCredentials": "البريد الإلكتروني أو كلمة المرور غير صحيحة.",
+  "errorDeviceMismatch": "عدم تطابق الجهاز. تواصل مع المدرس.",
+  "errorQrExpired": "انتهت صلاحية رمز QR. اطلب من المدرس التحديث.",
+  "errorNotEnrolled": "أنت غير مسجل في هذه المجموعة.",
+  "language": "اللغة",
+  "arabic": "العربية",
+  "english": "الإنجليزية",
+  "greeting": "مرحباً، {name}",
+  "@greeting": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "sessionsAttended": "{attended} من {total} جلسة",
+  "@sessionsAttended": {
+    "placeholders": {
+      "attended": { "type": "int" },
+      "total": { "type": "int" }
+    }
+  },
+  "teacher": "د. {name}",
+  "@teacher": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "scanInstruction": "وجّه الكاميرا نحو رمز QR المعروض من قبل المدرس",
+  "attendanceRecorded": "تم تسجيل الحضور",
+  "attendanceFlagged": "الحضور قيد المراجعة",
+  "markedPresent": "لقد تم تسجيلك حاضراً.",
+  "flaggedReview": "الحضور قيد المراجعة.",
+  "submissionFailed": "فشل الإرسال",
+  "micError": "خطأ في الميكروفون",
+  "micLoading": "تهيئة الميك...",
+  "deviceBound": "الجهاز المرتبط: هذا الجهاز ✓",
+  "logoutConfirm": "هل تريد تسجيل الخروج؟",
+  "cancel": "إلغاء",
+  "filterAll": "الكل",
+  "scoreLabel": "{score}/100",
+  "@scoreLabel": {
+    "placeholders": {
+      "score": { "type": "int" }
+    }
+  }
+}

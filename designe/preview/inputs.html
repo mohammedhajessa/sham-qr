@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="../colors_and_type.css">
+<style>
+  body { padding: 20px; background: var(--sa-card); display: grid; gap: 12px; max-width: 380px;}
+  label { font: var(--sa-text-label); color: var(--sa-fg-1); display:block; margin-bottom: 4px;}
+  .input { height: 44px; border: 1px solid var(--sa-border-strong); border-radius: 6px; padding: 0 12px; font: var(--sa-text-body); width: 100%; box-sizing: border-box; background: white; color: var(--sa-fg-1);}
+  .input:focus { outline: none; border-color: var(--sa-accent); box-shadow: 0 0 0 3px rgba(14,165,160,0.15);}
+  .err { border-color: var(--sa-danger); background: #FFF7F7;}
+  .hint { font: var(--sa-text-caption); color: var(--sa-danger); margin-top: 4px;}
+  .wrap { position: relative; }
+  .icon { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--sa-fg-3);}
+  .with-icon { padding-left: 38px;}
+</style></head><body>
+<div>
+  <label>Student Email</label>
+  <div class="wrap"><span class="icon">✉</span><input class="input with-icon" value="sara.al-hakim@sham.edu"></div>
+</div>
+<div>
+  <label>Password</label>
+  <input class="input err" type="password" value="••••••">
+  <div class="hint">Password doesn't match our records.</div>
+</div>
+</body></html>

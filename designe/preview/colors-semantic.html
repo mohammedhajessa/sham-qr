@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="../colors_and_type.css">
+<style>
+  body { padding: 20px; background: var(--sa-card); }
+  .row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  .sw { padding: 10px; border: 1px solid var(--sa-border); border-radius: 8px; }
+  .chip { height: 40px; border-radius: 6px; margin-bottom: 8px; }
+  .name { font: var(--sa-text-label); color: var(--sa-fg-1); }
+  .hex { font: var(--sa-text-mono-sm); color: var(--sa-fg-2); }
+  .pill { display:inline-block; padding:3px 10px; border-radius:999px; font-family:'Inter'; font-weight:600; font-size:10px; letter-spacing:0.04em; margin-top:6px; }
+</style></head><body>
+<div class="row">
+  <div class="sw"><div class="chip" style="background:#16A34A"></div><div class="name">Success</div><div class="hex">#16A34A</div><span class="pill" style="background:#DCFCE7;color:#14532D">PRESENT</span></div>
+  <div class="sw"><div class="chip" style="background:#D97706"></div><div class="name">Warning</div><div class="hex">#D97706</div><span class="pill" style="background:#FEF3C7;color:#78350F">LATE</span></div>
+  <div class="sw"><div class="chip" style="background:#DC2626"></div><div class="name">Danger</div><div class="hex">#DC2626</div><span class="pill" style="background:#FEE2E2;color:#7F1D1D">ABSENT</span></div>
+</div>
+</body></html>
