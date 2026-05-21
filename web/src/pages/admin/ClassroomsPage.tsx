@@ -1,6 +1,15 @@
 import { useEffect, useState } from 'react';
+import Box from '@mui/material/Box';
+import Typography from '@mui/material/Typography';
+import Stack from '@mui/material/Stack';
+import TextField from '@mui/material/TextField';
+import MenuItem from '@mui/material/MenuItem';
+import Alert from '@mui/material/Alert';
+import Button from '@mui/material/Button';
+import FormControlLabel from '@mui/material/FormControlLabel';
+import Checkbox from '@mui/material/Checkbox';
 import DataTable, { type Column } from '../../components/DataTable.js';
-import Modal from '../../components/Modal.js';
+import EditFormModal from '../../components/EditFormModal.js';
 import { Btn, Pill } from '../../components/ui.js';
 import { useToast } from '../../hooks/useToast.js';
 import {
@@ -11,6 +20,11 @@ import {
 } from '../../lib/api/admin.js';
 import type { Classroom, ClassroomStatus } from '../../lib/api/types.js';
 import ar from '../../lib/ar.js';
+import { appConfirm } from '../../lib/appDialog.js';
+import ClassroomMapPicker, {
+  DEFAULT_CLASSROOM_LAT,
+  DEFAULT_CLASSROOM_LNG,
+} from '../../components/ClassroomMapPicker.js';
 
 const STATUS_TONE: Record<ClassroomStatus, 'present' | 'absent' | 'flagged'> = {
   ACTIVE: 'present',
@@ -40,16 +54,16 @@ export default function ClassroomsPage() {
       key: 'name',
       header: `${ar.classrooms.name} / ${ar.classrooms.code}`,
       render: (c) => (
-        <div>
-          <div style={{ fontWeight: 600 }}>{c.name}</div>
-          {c.code && <div className="td-muted" style={{ fontFamily: 'var(--sa-font-mono)', fontSize: 11 }}>{c.code}</div>}
-        </div>
+        <Box>
+          <Typography variant="body2" sx={{ fontWeight: 600 }}>{c.name}</Typography>
+          {c.code && <Typography variant="caption" color="text.secondary" sx={{ fontFamily: "'IBM Plex Mono', monospace" }}>{c.code}</Typography>}
+        </Box>
       ),
     },
     {
       key: 'building',
       header: ar.classrooms.building,
-      render: (c) => c.building ?? <span className="td-muted">—</span>,
+      render: (c) => c.building ?? <Typography color="text.disabled">—</Typography>,
     },
     { key: 'cap', header: ar.classrooms.capacity, width: '90px', render: (c) => c.capacity },
     {
@@ -74,21 +88,21 @@ export default function ClassroomsPage() {
       key: 'coords',
       header: ar.coordinates,
       render: (c) => (typeof c.latitude === 'number' && typeof c.longitude === 'number')
-        ? <span className="td-mono" style={{ fontSize: 11 }}>{c.latitude.toFixed(4)}, {c.longitude.toFixed(4)}</span>
-        : <span className="td-muted">—</span>,
+        ? <Typography variant="body2" sx={{ fontFamily: "'IBM Plex Mono', monospace", fontSize: 11 }}>{c.latitude.toFixed(4)}, {c.longitude.toFixed(4)}</Typography>
+        : <Typography color="text.disabled">—</Typography>,
     },
     {
       key: 'actions',
       header: '',
       align: 'right',
       render: (c) => (
-        <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
-          <button className="td-link" onClick={() => setEditing(c)}>{ar.edit}</button>
-          <button
-            className="td-link"
-            style={{ color: 'var(--sa-danger)' }}
+        <Stack direction="row" spacing={0.5} sx={{ justifyContent: 'flex-end' }}>
+          <Button size="small" onClick={() => setEditing(c)}>{ar.edit}</Button>
+          <Button
+            size="small"
+            color="error"
             onClick={async () => {
-              if (!confirm(ar.classrooms.deleteConfirm(c.name))) return;
+              if (!(await appConfirm(ar.classrooms.deleteConfirm(c.name)))) return;
               try {
                 await deleteClassroom(c.id);
                 toast(ar.classroomDeleted, 'success');
@@ -97,21 +111,24 @@ export default function ClassroomsPage() {
                 toast(e instanceof Error ? e.message : ar.deleteFailed, 'error');
               }
             }}
-          >{ar.delete}</button>
-        </div>
+          >{ar.delete}</Button>
+        </Stack>
       ),
     },
   ];
 
   return (
     <>
-      <div className="shell-header">
-        <div><div className="shell-subtitle">{ar.management}</div><h1>{ar.classrooms.title}</h1></div>
+      <Box sx={{ mb: 3, display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 2 }}>
+        <Box>
+          <Typography variant="overline" color="text.secondary">{ar.management}</Typography>
+          <Typography variant="h1">{ar.classrooms.title}</Typography>
+        </Box>
         <Btn variant="primary" onClick={() => setCreating(true)}>{ar.classrooms.newRoom}</Btn>
-      </div>
-      <div className="shell-body">
+      </Box>
+      <Box>
         <DataTable columns={columns} rows={data} rowKey={(c) => c.id} loading={loading} emptyMessage={ar.noClassrooms} />
-      </div>
+      </Box>
       {creating && (
         <ClassroomFormModal
           onClose={() => setCreating(false)}
@@ -152,9 +169,31 @@ function ClassroomFormModal({
   const [err, setErr] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
+  const setLocation = (newLat: string, newLon: string) => {
+    setLat(newLat);
+    setLon(newLon);
+  };
+
+  const handleGeoToggle = (enabled: boolean) => {
+    setGeoEnabled(enabled);
+    if (enabled && (!lat.trim() || !lon.trim())) {
+      setLat(String(DEFAULT_CLASSROOM_LAT));
+      setLon(String(DEFAULT_CLASSROOM_LNG));
+    }
+  };
+
   const submit = async () => {
     setSaving(true);
     setErr(null);
+    if (geoEnabled) {
+      const la = Number(lat);
+      const lo = Number(lon);
+      if (!Number.isFinite(la) || !Number.isFinite(lo)) {
+        setErr(ar.classrooms.pickLocation);
+        setSaving(false);
+        return;
+      }
+    }
     try {
       const payload = {
         name,
@@ -177,102 +216,70 @@ function ClassroomFormModal({
   };
 
   return (
-    <Modal
-      open
+    <EditFormModal
       onClose={onClose}
+      onSubmit={submit}
+      saving={saving}
       title={classroom ? ar.editClassroom : ar.newClassroom}
-      width={540}
-      footer={
-        <>
-          <Btn variant="secondary" onClick={onClose}>{ar.cancel}</Btn>
-          <Btn variant="primary" onClick={submit} disabled={saving}>{saving ? ar.saving : ar.save}</Btn>
-        </>
-      }
+      width={geoEnabled ? 620 : 540}
     >
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-        <div className="form-field">
-          <label className="form-label">{ar.classrooms.name}</label>
-          <input className="form-input" value={name} onChange={(e) => setName(e.target.value)} placeholder="مثال: Lab 204" />
-        </div>
-        <div className="form-field">
-          <label className="form-label">{ar.classrooms.code}</label>
-          <input className="form-input" value={code} onChange={(e) => setCode(e.target.value)} placeholder="مثال: CS-204" />
-        </div>
-      </div>
-      <div className="form-field">
-        <label className="form-label">{ar.classrooms.building}</label>
-        <input className="form-input" value={building} onChange={(e) => setBuilding(e.target.value)} placeholder="مثال: مبنى علوم الحاسب" />
-      </div>
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-        <div className="form-field">
-          <label className="form-label">{ar.classrooms.capacity}</label>
-          <input className="form-input" type="number" value={capacity} onChange={(e) => setCapacity(e.target.value)} />
-        </div>
-        <div className="form-field">
-          <label className="form-label">{ar.classrooms.status}</label>
-          <select className="form-input" value={status} onChange={(e) => setStatus(e.target.value as ClassroomStatus)}>
-            <option value="ACTIVE">{ar.classrooms.statuses.ACTIVE}</option>
-            <option value="INACTIVE">{ar.classrooms.statuses.INACTIVE}</option>
-            <option value="MAINTENANCE">{ar.classrooms.statuses.MAINTENANCE}</option>
-          </select>
-        </div>
-      </div>
-      <div className="form-field" style={{ marginBottom: 4 }}>
-        <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
-          <input type="checkbox" checked={geoEnabled} onChange={(e) => setGeoEnabled(e.target.checked)} />
-          تفعيل الموقع الجغرافي (وسم التسجيلات خارج النطاق)
-        </label>
-      </div>
+      <Stack direction="row" spacing={1.5}>
+        <TextField fullWidth size="small" label={ar.classrooms.name} value={name} onChange={(e) => setName(e.target.value)} placeholder="مثال: Lab 204" />
+        <TextField fullWidth size="small" label={ar.classrooms.code} value={code} onChange={(e) => setCode(e.target.value)} placeholder="مثال: CS-204" />
+      </Stack>
+      <TextField fullWidth size="small" label={ar.classrooms.building} value={building} onChange={(e) => setBuilding(e.target.value)} placeholder="مثال: مبنى علوم الحاسب" />
+      <Stack direction="row" spacing={1.5}>
+        <TextField fullWidth size="small" type="number" label={ar.classrooms.capacity} value={capacity} onChange={(e) => setCapacity(e.target.value)} />
+        <TextField fullWidth size="small" select label={ar.classrooms.status} value={status} onChange={(e) => setStatus(e.target.value as ClassroomStatus)}>
+          <MenuItem value="ACTIVE">{ar.classrooms.statuses.ACTIVE}</MenuItem>
+          <MenuItem value="INACTIVE">{ar.classrooms.statuses.INACTIVE}</MenuItem>
+          <MenuItem value="MAINTENANCE">{ar.classrooms.statuses.MAINTENANCE}</MenuItem>
+        </TextField>
+      </Stack>
+      <FormControlLabel
+        control={<Checkbox checked={geoEnabled} onChange={(e) => handleGeoToggle(e.target.checked)} />}
+        label={ar.classrooms.geoEnableLabel}
+        sx={{ '& .MuiFormControlLabel-label': { fontSize: 13 } }}
+      />
       {geoEnabled && (
         <>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-            <div className="form-field">
-              <label className="form-label">{ar.classrooms.latitude}</label>
-              <input className="form-input" value={lat} onChange={(e) => setLat(e.target.value)} placeholder="33.5138" />
-            </div>
-            <div className="form-field">
-              <label className="form-label">{ar.classrooms.longitude}</label>
-              <input className="form-input" value={lon} onChange={(e) => setLon(e.target.value)} placeholder="36.2765" />
-            </div>
-          </div>
-          <div className="form-field">
-            <label className="form-label">{ar.classrooms.radius}</label>
-            <input className="form-input" type="number" value={radius} onChange={(e) => setRadius(e.target.value)} />
-          </div>
-          <GeoPreview lat={lat} lon={lon} />
+          <ClassroomMapPicker
+            lat={lat}
+            lon={lon}
+            radiusMeters={radius}
+            onLatLonChange={setLocation}
+          />
+          <Stack direction="row" spacing={1.5}>
+            <TextField
+              fullWidth
+              size="small"
+              label={ar.classrooms.latitude}
+              value={lat}
+              onChange={(e) => setLat(e.target.value)}
+              slotProps={{ htmlInput: { step: 'any' } }}
+            />
+            <TextField
+              fullWidth
+              size="small"
+              label={ar.classrooms.longitude}
+              value={lon}
+              onChange={(e) => setLon(e.target.value)}
+              slotProps={{ htmlInput: { step: 'any' } }}
+            />
+          </Stack>
+          <TextField
+            fullWidth
+            size="small"
+            type="number"
+            label={ar.classrooms.radius}
+            value={radius}
+            onChange={(e) => setRadius(e.target.value)}
+            slotProps={{ htmlInput: { min: 5 } }}
+          />
         </>
       )}
-      {err && <p className="form-error">{err}</p>}
-    </Modal>
+      {err && <Alert severity="error">{err}</Alert>}
+    </EditFormModal>
   );
 }
 
-function GeoPreview({ lat, lon }: { lat: string; lon: string }) {
-  const la = Number(lat);
-  const lo = Number(lon);
-  if (!Number.isFinite(la) || !Number.isFinite(lo)) return null;
-  return (
-    <div style={{
-      position: 'relative',
-      height: 120,
-      background: 'linear-gradient(135deg, #e0f2fe, #dbeafe)',
-      borderRadius: 8,
-      border: '1px solid var(--sa-border)',
-      overflow: 'hidden',
-      marginBottom: 8,
-    }}>
-      <div style={{
-        position: 'absolute', top: '50%', left: '50%',
-        width: 12, height: 12, borderRadius: '50%',
-        background: 'var(--sa-accent)', transform: 'translate(-50%,-50%)',
-        boxShadow: '0 0 0 10px rgba(14,165,160,.25)',
-      }} />
-      <div style={{
-        position: 'absolute', bottom: 6, left: 8,
-        fontSize: 11, color: 'var(--sa-fg-2)', fontFamily: 'var(--sa-font-mono)',
-      }}>
-        {la.toFixed(4)}, {lo.toFixed(4)}
-      </div>
-    </div>
-  );
-}

@@ -1,7 +1,14 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import Box from '@mui/material/Box';
+import Typography from '@mui/material/Typography';
+import Stack from '@mui/material/Stack';
+import TextField from '@mui/material/TextField';
+import MenuItem from '@mui/material/MenuItem';
+import Alert from '@mui/material/Alert';
+import Button from '@mui/material/Button';
 import DataTable, { type Column } from '../../components/DataTable.js';
-import Modal from '../../components/Modal.js';
+import EditFormModal from '../../components/EditFormModal.js';
 import { Btn, Pill } from '../../components/ui.js';
 import { useToast } from '../../hooks/useToast.js';
 import {
@@ -12,9 +19,9 @@ import {
   type AdminStudent,
 } from '../../lib/api/admin.js';
 import ar from '../../lib/ar.js';
+import { appConfirm } from '../../lib/appDialog.js';
 
 const LEVELS = ['1', '2', '3', '4', '5', '6'];
-
 
 export default function StudentsPage() {
   const [data, setData] = useState<AdminStudent[]>([]);
@@ -39,7 +46,7 @@ export default function StudentsPage() {
   useEffect(load, [page]);
 
   const resetDevice = async (s: AdminStudent) => {
-    if (!confirm(ar.students.resetConfirm)) return;
+    if (!(await appConfirm(ar.students.resetConfirm))) return;
     try {
       const r = await resetDeviceBinding(s.id);
       toast(r.hadBinding ? ar.students.resetDone : ar.students.resetNone, 'success');
@@ -54,26 +61,30 @@ export default function StudentsPage() {
       key: 'uni',
       header: ar.students.universityNo,
       width: '130px',
-      render: (s) => <span className="td-mono">{s.universityNumber}</span>,
+      render: (s) => (
+        <Typography variant="body2" sx={{ fontFamily: "'IBM Plex Mono', monospace", fontWeight: 600 }}>
+          {s.universityNumber}
+        </Typography>
+      ),
     },
     {
       key: 'name',
       header: ar.users.fullName,
       render: (s) => (
-        <div>
-          <div style={{ fontWeight: 600 }}>{s.fullName}</div>
-          <div className="td-muted" style={{ fontSize: 12 }}>{s.email}</div>
-        </div>
+        <Box>
+          <Typography variant="body2" sx={{ fontWeight: 600 }}>{s.fullName}</Typography>
+          <Typography variant="caption" color="text.secondary">{s.email}</Typography>
+        </Box>
       ),
     },
     {
       key: 'dept',
       header: `${ar.students.department} / ${ar.students.college}`,
       render: (s) => (
-        <div>
-          <div style={{ fontSize: 13 }}>{s.department ?? <span className="td-muted">—</span>}</div>
-          {s.college && <div className="td-muted" style={{ fontSize: 11 }}>{s.college}</div>}
-        </div>
+        <Box>
+          <Typography variant="body2" sx={{ fontSize: 13 }}>{s.department ?? <Typography component="span" color="text.disabled">—</Typography>}</Typography>
+          {s.college && <Typography variant="caption" color="text.secondary">{s.college}</Typography>}
+        </Box>
       ),
     },
     {
@@ -82,7 +93,7 @@ export default function StudentsPage() {
       width: '70px',
       render: (s) => s.level
         ? <Pill tone="neutral">{ar.students.year(s.level)}</Pill>
-        : <span className="td-muted">—</span>,
+        : <Typography color="text.disabled">—</Typography>,
     },
     { key: 'groups', header: ar.students.groups, width: '70px', render: (s) => s.groupsCount },
     {
@@ -98,36 +109,40 @@ export default function StudentsPage() {
       header: '',
       align: 'right',
       render: (s) => (
-        <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-          <button className="td-link" onClick={() => navigate(`/admin/students/${s.id}/schedule`)}>الجدول</button>
-          <button className="td-link" onClick={() => setEditing(s)}>{ar.edit}</button>
+        <Stack direction="row" spacing={0.5} sx={{ justifyContent: 'flex-end' }}>
+          <Button size="small" onClick={() => navigate(`/admin/students/${s.id}/schedule`)}>الجدول</Button>
+          <Button size="small" onClick={() => setEditing(s)}>{ar.edit}</Button>
           {s.deviceBound && (
-            <button className="td-link" style={{ color: 'var(--sa-warning)' }} onClick={() => resetDevice(s)}>
+            <Button size="small" color="warning" onClick={() => resetDevice(s)}>
               {ar.students.resetDevice}
-            </button>
+            </Button>
           )}
-        </div>
+        </Stack>
       ),
     },
   ];
 
   return (
     <>
-      <div className="shell-header">
-        <div><div className="shell-subtitle">{ar.management}</div><h1>{ar.students.title}</h1></div>
+      <Box sx={{ mb: 3, display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 2 }}>
+        <Box>
+          <Typography variant="overline" color="text.secondary">{ar.management}</Typography>
+          <Typography variant="h1">{ar.students.title}</Typography>
+        </Box>
         <Btn variant="primary" onClick={() => setCreating(true)}>{ar.students.newStudent}</Btn>
-      </div>
-      <div className="shell-body">
-        <div className="search-bar">
-          <input
-            className="form-input"
+      </Box>
+      <Box>
+        <Stack direction="row" spacing={1.5} useFlexGap sx={{ mb: 2, flexWrap: 'wrap' }}>
+          <TextField
+            size="small"
             placeholder="ابحث برقم الطالب أو الاسم أو البريد…"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter') { setPage(1); load(); } }}
+            sx={{ minWidth: 280 }}
           />
           <Btn variant="secondary" onClick={() => { setPage(1); load(); }}>{ar.search}</Btn>
-        </div>
+        </Stack>
 
         <DataTable
           columns={columns}
@@ -140,7 +155,7 @@ export default function StudentsPage() {
           onPageChange={setPage}
           emptyMessage="لا يوجد طلاب بعد."
         />
-      </div>
+      </Box>
 
       {creating && (
         <StudentFormModal
@@ -213,52 +228,40 @@ function StudentFormModal({
   };
 
   return (
-    <Modal
-      open
+    <EditFormModal
       onClose={onClose}
+      onSubmit={submit}
+      saving={saving}
       title={student ? ar.students.editTitle : ar.students.newTitle}
       width={520}
-      footer={
-        <>
-          <Btn variant="secondary" onClick={onClose}>{ar.cancel}</Btn>
-          <Btn variant="primary" onClick={submit} disabled={saving}>{saving ? ar.saving : ar.save}</Btn>
-        </>
-      }
     >
-      <div className="form-field">
-        <label className="form-label">{ar.students.universityNo}</label>
-        <input className="form-input" value={universityNumber} onChange={(e) => setUniversityNumber(e.target.value)} placeholder="مثال: U202001" />
-      </div>
-      <div className="form-field">
-        <label className="form-label">{ar.users.fullName}</label>
-        <input className="form-input" value={fullName} onChange={(e) => setFullName(e.target.value)} />
-      </div>
-      <div className="form-field">
-        <label className="form-label">{ar.users.email}</label>
-        <input className="form-input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
-      </div>
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10 }}>
-        <div className="form-field">
-          <label className="form-label">{ar.students.level}</label>
-          <select className="form-input" value={level} onChange={(e) => setLevel(e.target.value)}>
-            <option value="">—</option>
-            {LEVELS.map((l) => <option key={l} value={l}>{ar.students.year(l)}</option>)}
-          </select>
-        </div>
-        <div className="form-field" style={{ gridColumn: 'span 2' }}>
-          <label className="form-label">{ar.students.department}</label>
-          <input className="form-input" value={department} onChange={(e) => setDepartment(e.target.value)} placeholder="مثال: علوم الحاسب" />
-        </div>
-      </div>
-      <div className="form-field">
-        <label className="form-label">{ar.students.college}</label>
-        <input className="form-input" value={college} onChange={(e) => setCollege(e.target.value)} placeholder="مثال: كلية الهندسة" />
-      </div>
-      <div className="form-field">
-        <label className="form-label">{student ? ar.users.newPassword + ' (اتركه فارغاً للإبقاء)' : ar.users.password}</label>
-        <input className="form-input" type="password" value={password} onChange={(e) => setPassword(e.target.value)} />
-      </div>
-      {err && <p className="form-error">{err}</p>}
-    </Modal>
+      <TextField fullWidth size="small" label={ar.students.universityNo} value={universityNumber} onChange={(e) => setUniversityNumber(e.target.value)} placeholder="مثال: U202001" />
+      <TextField fullWidth size="small" label={ar.users.fullName} value={fullName} onChange={(e) => setFullName(e.target.value)} />
+      <TextField fullWidth size="small" type="email" label={ar.users.email} value={email} onChange={(e) => setEmail(e.target.value)} />
+      <Stack direction="row" spacing={1.5}>
+        <TextField
+          size="small"
+          select
+          label={ar.students.level}
+          value={level}
+          onChange={(e) => setLevel(e.target.value)}
+          sx={{ minWidth: 100 }}
+        >
+          <MenuItem value="">—</MenuItem>
+          {LEVELS.map((l) => <MenuItem key={l} value={l}>{ar.students.year(l)}</MenuItem>)}
+        </TextField>
+        <TextField fullWidth size="small" label={ar.students.department} value={department} onChange={(e) => setDepartment(e.target.value)} placeholder="مثال: علوم الحاسب" />
+      </Stack>
+      <TextField fullWidth size="small" label={ar.students.college} value={college} onChange={(e) => setCollege(e.target.value)} placeholder="مثال: كلية الهندسة" />
+      <TextField
+        fullWidth
+        size="small"
+        type="password"
+        label={student ? ar.users.newPassword + ' (اتركه فارغاً للإبقاء)' : ar.users.password}
+        value={password}
+        onChange={(e) => setPassword(e.target.value)}
+      />
+      {err && <Alert severity="error">{err}</Alert>}
+    </EditFormModal>
   );
 }

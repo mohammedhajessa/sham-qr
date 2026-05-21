@@ -1,4 +1,10 @@
 import { useEffect, useState } from 'react';
+import Box from '@mui/material/Box';
+import Typography from '@mui/material/Typography';
+import Card from '@mui/material/Card';
+import CardContent from '@mui/material/CardContent';
+import TextField from '@mui/material/TextField';
+import MenuItem from '@mui/material/MenuItem';
 import { Btn } from '../../components/ui.js';
 import { useToast } from '../../hooks/useToast.js';
 import { listGroups, type AdminGroup } from '../../lib/api/admin.js';
@@ -43,24 +49,34 @@ export default function ReportsPage() {
 
   return (
     <>
-      <div className="shell-header">
-        <div><div className="shell-subtitle">{ar.reports.title}</div><h1>تصدير الحضور</h1></div>
-      </div>
-      <div className="shell-body">
-        <div className="sa-card sa-card-form">
-          <p>إنشاء ملف Excel يحتوي على سجلات حضور كل الجلسات المنتهية.</p>
-          <div className="form-field">
-            <label className="form-label">المجموعة (اختياري)</label>
-            <select className="form-input" value={groupId} onChange={(e) => setGroupId(e.target.value)}>
-              <option value="">{ar.reports.allGroups}</option>
-              {groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
-            </select>
-          </div>
-          <Btn variant="primary" onClick={download} disabled={downloading}>
-            {downloading ? 'جارٍ التجهيز…' : '⬇ تنزيل .xlsx'}
-          </Btn>
-        </div>
-      </div>
+      <Box sx={{ mb: 3 }}>
+        <Typography variant="overline" color="text.secondary">{ar.reports.title}</Typography>
+        <Typography variant="h1">تصدير الحضور</Typography>
+      </Box>
+      <Box>
+        <Card sx={{ maxWidth: 520 }}>
+          <CardContent>
+            <Typography variant="body2" sx={{ mb: 2 }}>
+              إنشاء ملف Excel يحتوي على سجلات حضور كل الجلسات المنتهية.
+            </Typography>
+            <TextField
+              fullWidth
+              size="small"
+              select
+              label="المجموعة (اختياري)"
+              value={groupId}
+              onChange={(e) => setGroupId(e.target.value)}
+              sx={{ mb: 2 }}
+            >
+              <MenuItem value="">{ar.reports.allGroups}</MenuItem>
+              {groups.map((g) => <MenuItem key={g.id} value={g.id}>{g.name}</MenuItem>)}
+            </TextField>
+            <Btn variant="primary" onClick={download} disabled={downloading}>
+              {downloading ? 'جارٍ التجهيز…' : '⬇ تنزيل .xlsx'}
+            </Btn>
+          </CardContent>
+        </Card>
+      </Box>
     </>
   );
 }

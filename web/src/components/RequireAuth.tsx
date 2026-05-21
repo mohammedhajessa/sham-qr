@@ -5,8 +5,10 @@ import { authActions } from '../store/authSlice.js';
 import { refresh } from '../lib/api/auth.js';
 import { ApiError } from '../lib/api/client.js';
 import type { Role } from '../lib/api/types.js';
-import ar, { getLocale } from '../lib/ar.js';
-import { Spinner } from './ui.js';
+import { getLocale } from '../lib/ar.js';
+import Box from '@mui/material/Box';
+import CircularProgress from '@mui/material/CircularProgress';
+import Typography from '@mui/material/Typography';
 
 interface Props {
   roles?: Role[];
@@ -19,7 +21,6 @@ export default function RequireAuth({ roles, children }: Props) {
   const location = useLocation();
   const [checked, setChecked] = useState(auth.status === 'authed');
 
-  // Re-render when locale changes (RouterProvider doesn't propagate parent re-renders)
   useSyncExternalStore(
     (cb) => { window.addEventListener('localechange', cb); return () => window.removeEventListener('localechange', cb); },
     () => getLocale(),
@@ -30,7 +31,6 @@ export default function RequireAuth({ roles, children }: Props) {
       setChecked(true);
       return;
     }
-    // Try to recover a session via refresh cookie on reload.
     refresh()
       .then((r) => dispatch(authActions.authed(r)))
       .catch((err) => {
@@ -41,12 +41,25 @@ export default function RequireAuth({ roles, children }: Props) {
       .finally(() => setChecked(true));
   }, [auth.status, dispatch]);
 
-  if (!checked) return <div className="screen-center"><Spinner /></div>;
+  if (!checked) {
+    return (
+      <Box sx={{ minHeight: '100vh', display: 'grid', placeItems: 'center' }}>
+        <CircularProgress />
+      </Box>
+    );
+  }
+
   if (auth.status !== 'authed' || !auth.user) {
     return <Navigate to="/login" state={{ from: location }} replace />;
   }
+
   if (roles && !roles.includes(auth.user.role)) {
-    return <div className="screen-center">غير مصرح لك بالدخول إلى هذه المنطقة.</div>;
+    return (
+      <Box sx={{ minHeight: '100vh', display: 'grid', placeItems: 'center' }}>
+        <Typography color="error">غير مصرح لك بالدخول إلى هذه المنطقة.</Typography>
+      </Box>
+    );
   }
+
   return <>{children}</>;
 }

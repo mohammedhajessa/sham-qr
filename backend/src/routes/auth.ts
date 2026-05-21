@@ -13,6 +13,7 @@ import {
   type Role,
 } from '../services/auth.js';
 import { requireAuth } from '../middleware/auth.js';
+import { getProfileSummary } from '../services/profileSummary.js';
 
 const router = Router();
 
@@ -80,6 +81,11 @@ router.post('/login', loginLimiter, async (req, res, next) => {
     });
     const refresh = signRefreshToken({ sub: user.id });
 
+    await prisma.user.update({
+      where: { id: user.id },
+      data: { lastLoginAt: new Date() },
+    });
+
     res.cookie(REFRESH_COOKIE, refresh, REFRESH_COOKIE_OPTS);
     res.json({
       accessToken: access,
@@ -139,6 +145,15 @@ router.get('/me', requireAuth, async (req, res, next) => {
   }
 });
 
+router.get('/profile/summary', requireAuth, async (req, res, next) => {
+  try {
+    const summary = await getProfileSummary(req.user!.sub, req.user!.role);
+    res.json(summary);
+  } catch (err) {
+    next(err);
+  }
+});
+
 const updateProfileSchema = z
   .object({
     fullName: z.string().min(1).optional(),
@@ -165,13 +180,25 @@ router.patch('/profile', requireAuth, async (req, res, next) => {
     const patch: Record<string, unknown> = {};
     if (data.fullName) patch.fullName = data.fullName;
     if (data.email) patch.email = data.email;
-    if (data.newPassword) patch.passwordHash = await hashPassword(data.newPassword);
+    if (data.newPassword) {
+      patch.passwordHash = await hashPassword(data.newPassword);
+      patch.passwordChangedAt = new Date();
+    }
 
     const updated = await prisma.user.update({
       where: { id: user.id },
       data: patch,
       select: { id: true, email: true, fullName: true, role: true },
     });
+
+    void writeAudit({
+      actorId: user.id,
+      actorRole: user.role,
+      action: data.newPassword ? 'auth.profile.password_changed' : 'auth.profile.updated',
+      resource: `user:${user.id}`,
+      requestId: req.requestId ?? null,
+    });
+
     res.json(updated);
   } catch (err) {
     next(err);

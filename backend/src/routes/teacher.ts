@@ -11,7 +11,14 @@ router.get('/groups', async (req, res, next) => {
     const where = req.user!.role === 'ADMIN' ? {} : { teacherId: req.user!.sub };
     const groups = await prisma.group.findMany({
       where,
-      include: { _count: { select: { students: true } } },
+      include: {
+        _count: { select: { students: true, sessions: true } },
+        course: { select: { id: true, code: true, name: true } },
+        schedules: {
+          select: { dayOfWeek: true, startTime: true, endTime: true },
+          orderBy: [{ dayOfWeek: 'asc' }, { startTime: 'asc' }],
+        },
+      },
       orderBy: { name: 'asc' },
     });
     res.json(groups);

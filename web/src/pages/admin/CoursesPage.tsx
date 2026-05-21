@@ -1,6 +1,17 @@
 import { useEffect, useState } from 'react';
+import Box from '@mui/material/Box';
+import Typography from '@mui/material/Typography';
+import Stack from '@mui/material/Stack';
+import TextField from '@mui/material/TextField';
+import MenuItem from '@mui/material/MenuItem';
+import Alert from '@mui/material/Alert';
+import Button from '@mui/material/Button';
+import Chip from '@mui/material/Chip';
+import FormControl from '@mui/material/FormControl';
+import InputLabel from '@mui/material/InputLabel';
+import Select from '@mui/material/Select';
 import DataTable, { type Column } from '../../components/DataTable.js';
-import Modal from '../../components/Modal.js';
+import EditFormModal from '../../components/EditFormModal.js';
 import { Btn } from '../../components/ui.js';
 import { useToast } from '../../hooks/useToast.js';
 import {
@@ -11,8 +22,8 @@ import {
   deleteCourse,
 } from '../../lib/api/admin.js';
 import type { AdminCourse, CoursesMeta } from '../../lib/api/admin.js';
-
 import ar from '../../lib/ar.js';
+import { appConfirm } from '../../lib/appDialog.js';
 
 const SEMESTER_LABEL: Record<string, string> = { '1': ar.courses.semesters['1'], '2': ar.courses.semesters['2'], summer: ar.courses.semesters.summer };
 
@@ -47,30 +58,32 @@ export default function CoursesPage() {
       header: ar.courses.code,
       width: '100px',
       render: (c) => (
-        <span className="td-mono" style={{ fontSize: 12, background: 'var(--sa-surface-2, #f1f5f9)', padding: '2px 8px', borderRadius: 6, fontWeight: 700 }}>
-          {c.code}
-        </span>
+        <Chip label={c.code} size="small" variant="outlined" sx={{ fontFamily: "'IBM Plex Mono', monospace", fontWeight: 700, fontSize: 12 }} />
       ),
     },
     {
       key: 'name',
       header: ar.courses.name,
       render: (c) => (
-        <div>
-          <div style={{ fontWeight: 600 }}>{c.name}</div>
-          {c.description && <div style={{ fontSize: 11, color: 'var(--sa-fg-2)' }}>{c.description.length > 60 ? c.description.slice(0, 60) + '…' : c.description}</div>}
-        </div>
+        <Box>
+          <Typography variant="body2" sx={{ fontWeight: 600 }}>{c.name}</Typography>
+          {c.description && (
+            <Typography variant="caption" color="text.secondary">
+              {c.description.length > 60 ? c.description.slice(0, 60) + '…' : c.description}
+            </Typography>
+          )}
+        </Box>
       ),
     },
     {
       key: 'college',
       header: `${ar.courses.college} / ${ar.courses.department}`,
       render: (c) => (
-        <div style={{ fontSize: 12 }}>
-          {c.college && <div style={{ fontWeight: 500 }}>{c.college}</div>}
-          {c.department && <div style={{ color: 'var(--sa-fg-2)' }}>{c.department}</div>}
-          {!c.college && !c.department && <span className="td-muted">—</span>}
-        </div>
+        <Box sx={{ fontSize: 12 }}>
+          {c.college && <Typography variant="body2" sx={{ fontWeight: 500 }}>{c.college}</Typography>}
+          {c.department && <Typography variant="caption" color="text.secondary">{c.department}</Typography>}
+          {!c.college && !c.department && <Typography color="text.disabled">—</Typography>}
+        </Box>
       ),
     },
     {
@@ -78,11 +91,11 @@ export default function CoursesPage() {
       header: `${ar.courses.creditHours} / ${ar.courses.semester}`,
       width: '110px',
       render: (c) => (
-        <div style={{ fontSize: 12 }}>
-          {c.creditHours != null && <div>{c.creditHours} س.</div>}
-          {c.semester && <div style={{ color: 'var(--sa-fg-2)' }}>{SEMESTER_LABEL[c.semester] ?? c.semester}</div>}
-          {c.creditHours == null && !c.semester && <span className="td-muted">—</span>}
-        </div>
+        <Box sx={{ fontSize: 12 }}>
+          {c.creditHours != null && <Typography variant="body2">{c.creditHours} س.</Typography>}
+          {c.semester && <Typography variant="caption" color="text.secondary">{SEMESTER_LABEL[c.semester] ?? c.semester}</Typography>}
+          {c.creditHours == null && !c.semester && <Typography color="text.disabled">—</Typography>}
+        </Box>
       ),
     },
     {
@@ -97,15 +110,16 @@ export default function CoursesPage() {
       header: '',
       align: 'right',
       render: (c) => (
-        <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
-          <button className="td-link" onClick={() => setEditing(c)}>{ar.edit}</button>
-          <button
-            className="td-link"
-            style={{ color: c._count.groups > 0 ? 'var(--sa-fg-3, #94a3b8)' : 'var(--sa-danger)', cursor: c._count.groups > 0 ? 'not-allowed' : 'pointer' }}
+        <Stack direction="row" spacing={0.5} sx={{ justifyContent: 'flex-end' }}>
+          <Button size="small" onClick={() => setEditing(c)}>{ar.edit}</Button>
+          <Button
+            size="small"
+            color="error"
+            disabled={c._count.groups > 0}
             title={c._count.groups > 0 ? ar.reassignOrRemoveFirst : undefined}
             onClick={async () => {
               if (c._count.groups > 0) return;
-              if (!confirm(ar.courses.deleteConfirm(c.name, c.code))) return;
+              if (!(await appConfirm(ar.courses.deleteConfirm(c.name, c.code)))) return;
               try {
                 await deleteCourse(c.id);
                 toast(ar.courseDeleted, 'success');
@@ -116,41 +130,47 @@ export default function CoursesPage() {
             }}
           >
             {ar.delete}
-          </button>
-        </div>
+          </Button>
+        </Stack>
       ),
     },
   ];
 
   return (
     <>
-      <div className="shell-header">
-        <div>
-          <div className="shell-subtitle">{ar.management}</div>
-          <h1>{ar.courses.title}</h1>
-        </div>
+      <Box sx={{ mb: 3, display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 2 }}>
+        <Box>
+          <Typography variant="overline" color="text.secondary">{ar.management}</Typography>
+          <Typography variant="h1">{ar.courses.title}</Typography>
+        </Box>
         <Btn variant="primary" onClick={() => setCreating(true)}>{ar.courses.newCourse}</Btn>
-      </div>
-      <div className="shell-body">
-        {/* Filter toolbar */}
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10, marginBottom: 14 }}>
-          <input
-            className="form-input"
+      </Box>
+      <Box>
+        <Stack direction="row" spacing={1.5} useFlexGap sx={{ mb: 2, flexWrap: 'wrap' }}>
+          <TextField
+            size="small"
             placeholder={ar.courses.searchPlaceholder}
             value={filterSearch}
             onChange={(e) => setFilterSearch(e.target.value)}
+            sx={{ minWidth: 220 }}
           />
-          <select className="form-input" value={filterCollege} onChange={(e) => setFilterCollege(e.target.value)}>
-            <option value="">{ar.courses.allColleges}</option>
-            {meta.colleges.map((c) => <option key={c} value={c}>{c}</option>)}
-          </select>
-          <select className="form-input" value={filterDept} onChange={(e) => setFilterDept(e.target.value)}>
-            <option value="">{ar.courses.allDepts}</option>
-            {meta.departments.map((d) => <option key={d} value={d}>{d}</option>)}
-          </select>
-        </div>
+          <FormControl size="small" sx={{ minWidth: 160 }}>
+            <InputLabel>{ar.courses.college}</InputLabel>
+            <Select label={ar.courses.college} value={filterCollege} onChange={(e) => setFilterCollege(e.target.value)}>
+              <MenuItem value="">{ar.courses.allColleges}</MenuItem>
+              {meta.colleges.map((c) => <MenuItem key={c} value={c}>{c}</MenuItem>)}
+            </Select>
+          </FormControl>
+          <FormControl size="small" sx={{ minWidth: 160 }}>
+            <InputLabel>{ar.courses.department}</InputLabel>
+            <Select label={ar.courses.department} value={filterDept} onChange={(e) => setFilterDept(e.target.value)}>
+              <MenuItem value="">{ar.courses.allDepts}</MenuItem>
+              {meta.departments.map((d) => <MenuItem key={d} value={d}>{d}</MenuItem>)}
+            </Select>
+          </FormControl>
+        </Stack>
         <DataTable columns={columns} rows={data} rowKey={(c) => c.id} loading={loading} emptyMessage={ar.noCourses} />
-      </div>
+      </Box>
       {creating && (
         <CourseFormModal
           meta={meta}
@@ -222,67 +242,44 @@ function CourseFormModal({
   };
 
   return (
-    <Modal
-      open
+    <EditFormModal
       onClose={onClose}
+      onSubmit={submit}
+      saving={saving}
       title={course ? ar.editCourse : ar.newCourse}
       width={540}
-      footer={
-        <>
-          <Btn variant="secondary" onClick={onClose}>{ar.cancel}</Btn>
-          <Btn variant="primary" onClick={submit} disabled={saving}>{saving ? ar.saving : ar.save}</Btn>
-        </>
-      }
     >
-      <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: 10 }}>
-        <div className="form-field">
-          <label className="form-label">{ar.courses.name} <span style={{ color: 'var(--sa-danger)' }}>*</span></label>
-          <input className="form-input" value={name} onChange={(e) => setName(e.target.value)} placeholder="مثال: قواعد البيانات" />
-        </div>
-        <div className="form-field">
-          <label className="form-label">{ar.courses.code} <span style={{ color: 'var(--sa-danger)' }}>*</span></label>
-          <input className="form-input" value={code} onChange={(e) => setCode(e.target.value.toUpperCase())}
-            placeholder="مثال: CS301" style={{ fontFamily: 'var(--sa-font-mono)', textTransform: 'uppercase' }} />
-        </div>
-      </div>
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-        <div className="form-field">
-          <label className="form-label">{ar.courses.college}</label>
-          <input className="form-input" list="college-list" value={college} onChange={(e) => setCollege(e.target.value)} placeholder="مثال: كلية الهندسة" />
-          <datalist id="college-list">
-            {meta.colleges.map((c) => <option key={c} value={c} />)}
-          </datalist>
-        </div>
-        <div className="form-field">
-          <label className="form-label">{ar.courses.department}</label>
-          <input className="form-input" list="dept-list" value={department} onChange={(e) => setDepartment(e.target.value)} placeholder="مثال: علوم الحاسب" />
-          <datalist id="dept-list">
-            {meta.departments.map((d) => <option key={d} value={d} />)}
-          </datalist>
-        </div>
-      </div>
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-        <div className="form-field">
-          <label className="form-label">{ar.courses.creditHours}</label>
-          <input className="form-input" type="number" min={1} max={20} value={creditHours}
-            onChange={(e) => setCreditHours(e.target.value)} placeholder={ar.courses.creditsHint} />
-        </div>
-        <div className="form-field">
-          <label className="form-label">{ar.courses.semester}</label>
-          <select className="form-input" value={semester} onChange={(e) => setSemester(e.target.value)}>
-            <option value="">{ar.courses.anyTerm}</option>
-            <option value="1">{ar.courses.semesters['1']}</option>
-            <option value="2">{ar.courses.semesters['2']}</option>
-            <option value="summer">{ar.courses.semesters.summer}</option>
-          </select>
-        </div>
-      </div>
-      <div className="form-field">
-        <label className="form-label">{ar.courses.description} {ar.optional}</label>
-        <textarea className="form-input" value={description} onChange={(e) => setDescription(e.target.value)}
-          rows={3} placeholder="وصف مختصر للمادة…" style={{ resize: 'vertical' }} />
-      </div>
-      {err && <p className="form-error">{err}</p>}
-    </Modal>
+      <Stack direction="row" spacing={1.5}>
+        <TextField fullWidth size="small" label={`${ar.courses.name} *`} value={name} onChange={(e) => setName(e.target.value)} placeholder="مثال: قواعد البيانات" />
+        <TextField size="small" label={`${ar.courses.code} *`} value={code} onChange={(e) => setCode(e.target.value.toUpperCase())}
+          placeholder="مثال: CS301" sx={{ minWidth: 130 }} slotProps={{ input: { sx: { fontFamily: "'IBM Plex Mono', monospace", textTransform: 'uppercase' } } }} />
+      </Stack>
+      <Stack direction="row" spacing={1.5}>
+        <TextField fullWidth size="small" label={ar.courses.college} value={college} onChange={(e) => setCollege(e.target.value)} placeholder="مثال: كلية الهندسة" />
+        <TextField fullWidth size="small" label={ar.courses.department} value={department} onChange={(e) => setDepartment(e.target.value)} placeholder="مثال: علوم الحاسب" />
+      </Stack>
+      <Stack direction="row" spacing={1.5}>
+        <TextField size="small" type="number" label={ar.courses.creditHours} value={creditHours}
+          onChange={(e) => setCreditHours(e.target.value)} placeholder={ar.courses.creditsHint}
+          slotProps={{ htmlInput: { min: 1, max: 20 } }} sx={{ minWidth: 130 }} />
+        <TextField fullWidth size="small" select label={ar.courses.semester} value={semester} onChange={(e) => setSemester(e.target.value)}>
+          <MenuItem value="">{ar.courses.anyTerm}</MenuItem>
+          <MenuItem value="1">{ar.courses.semesters['1']}</MenuItem>
+          <MenuItem value="2">{ar.courses.semesters['2']}</MenuItem>
+          <MenuItem value="summer">{ar.courses.semesters.summer}</MenuItem>
+        </TextField>
+      </Stack>
+      <TextField
+        fullWidth
+        size="small"
+        multiline
+        rows={3}
+        label={`${ar.courses.description} ${ar.optional}`}
+        value={description}
+        onChange={(e) => setDescription(e.target.value)}
+        placeholder="وصف مختصر للمادة…"
+      />
+      {err && <Alert severity="error">{err}</Alert>}
+    </EditFormModal>
   );
 }
