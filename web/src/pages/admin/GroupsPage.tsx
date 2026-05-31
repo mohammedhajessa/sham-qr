@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useMemo } from 'react';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 import Stack from '@mui/material/Stack';
@@ -22,6 +22,10 @@ import TableBody from '@mui/material/TableBody';
 import TableRow from '@mui/material/TableRow';
 import TableCell from '@mui/material/TableCell';
 import { CloseRounded, UploadFileRounded } from '@mui/icons-material';
+import Dialog from '@mui/material/Dialog';
+import DialogTitle from '@mui/material/DialogTitle';
+import DialogContent from '@mui/material/DialogContent';
+import DialogActions from '@mui/material/DialogActions';
 import DataTable, { type Column } from '../../components/DataTable.js';
 import Modal from '../../components/Modal.js';
 import EditFormModal from '../../components/EditFormModal.js';
@@ -34,6 +38,7 @@ import {
   listGroupStudents,
   addGroupStudents,
   removeGroupStudent,
+  switchGroupStudentsBulk,
   enrollPreview,
   listStudents,
   getStudentMeta,
@@ -424,7 +429,7 @@ function GroupDetailModal({ group, onClose }: { group: AdminGroup; onClose: () =
         <Tab label={ar.linkStudents} />
         <Tab label={ar.importFromFile} />
       </Tabs>
-      {tab === 0 && <EnrolledList enrolled={enrolled} onRemove={remove} />}
+      {tab === 0 && <EnrolledList group={group} enrolled={enrolled} onRemove={remove} onReload={loadEnrolled} />}
       {tab === 1 && (
         <LinkStudentsPanel
           groupId={group.id}
@@ -441,25 +446,155 @@ function GroupDetailModal({ group, onClose }: { group: AdminGroup; onClose: () =
   );
 }
 
-function EnrolledList({ enrolled, onRemove }: { enrolled: GroupStudent[]; onRemove: (id: string) => void }) {
+function EnrolledList({ group, enrolled, onRemove, onReload }: { group: AdminGroup; enrolled: GroupStudent[]; onRemove: (id: string) => void; onReload: () => void }) {
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [switchingStudents, setSwitchingStudents] = useState<GroupStudent[] | null>(null);
+
+  const toggleAll = (checked: boolean) => {
+    if (checked) setSelectedIds(new Set(enrolled.map(s => s.id)));
+    else setSelectedIds(new Set());
+  };
+
+  const toggleOne = (id: string, checked: boolean) => {
+    const next = new Set(selectedIds);
+    if (checked) next.add(id);
+    else next.delete(id);
+    setSelectedIds(next);
+  };
+
   if (enrolled.length === 0) {
     return <Typography color="text.secondary" variant="body2">{ar.noStudentsEnrolled}</Typography>;
   }
+  
   return (
-    <Box sx={{ maxHeight: 340, overflowY: 'auto' }}>
-      {enrolled.map((s) => (
-        <Stack key={s.id} direction="row"
-          sx={{ alignItems: 'center', justifyContent: 'space-between', py: 1, borderBottom: 1, borderColor: 'divider' }}>
-          <Box>
-            <Typography variant="body2" sx={{ fontWeight: 500 }}>{s.fullName}</Typography>
-            <Typography variant="caption" color="text.secondary" sx={{ fontFamily: "'IBM Plex Mono', monospace" }}>
-              {s.universityNumber}{s.department && ` · ${s.department}`}{s.level && ` · سنة ${s.level}`}
+    <>
+      <Box sx={{ mb: 1, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <FormControlLabel
+          control={<Checkbox size="small" checked={selectedIds.size === enrolled.length && enrolled.length > 0} indeterminate={selectedIds.size > 0 && selectedIds.size < enrolled.length} onChange={(e) => toggleAll(e.target.checked)} />}
+          label={`تحديد الكل (${selectedIds.size})`}
+        />
+        {selectedIds.size > 0 && (
+          <Button size="small" variant="contained" onClick={() => setSwitchingStudents(enrolled.filter(s => selectedIds.has(s.id)))}>
+            نقل المحدد ({selectedIds.size})
+          </Button>
+        )}
+      </Box>
+      <Box sx={{ maxHeight: 340, overflowY: 'auto' }}>
+        {enrolled.map((s) => (
+          <Stack key={s.id} direction="row"
+            sx={{ alignItems: 'center', justifyContent: 'space-between', py: 1, borderBottom: 1, borderColor: 'divider' }}>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+              <Checkbox size="small" checked={selectedIds.has(s.id)} onChange={(e) => toggleOne(s.id, e.target.checked)} />
+              <Box>
+                <Typography variant="body2" sx={{ fontWeight: 500 }}>{s.fullName}</Typography>
+                <Typography variant="caption" color="text.secondary" sx={{ fontFamily: "'IBM Plex Mono', monospace" }}>
+                  {s.universityNumber}{s.department && ` · ${s.department}`}{s.level && ` · سنة ${s.level}`}
+                </Typography>
+              </Box>
+            </Box>
+            <Box>
+              <Button size="small" onClick={() => setSwitchingStudents([s])}>نقل</Button>
+              <Button size="small" color="error" onClick={() => onRemove(s.id)}>{ar.remove}</Button>
+            </Box>
+          </Stack>
+        ))}
+      </Box>
+      {switchingStudents && (
+        <SwitchGroupDialog
+          currentGroup={group}
+          students={switchingStudents}
+          onClose={() => setSwitchingStudents(null)}
+          onSuccess={() => { setSwitchingStudents(null); setSelectedIds(new Set()); onReload(); }}
+        />
+      )}
+    </>
+  );
+}
+
+function SwitchGroupDialog({ currentGroup, students, onClose, onSuccess }: { currentGroup: AdminGroup; students: GroupStudent[]; onClose: () => void; onSuccess: () => void }) {
+  const [groups, setGroups] = useState<AdminGroup[]>([]);
+  const [targetId, setTargetId] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [search, setSearch] = useState('');
+  const toast = useToast();
+
+  useEffect(() => {
+    // Only fetch groups of the same course and same type
+    listGroups({ courseId: currentGroup.courseId ?? undefined, groupType: currentGroup.groupType ?? undefined, limit: 100 })
+      .then((res) => setGroups(res.data.filter(g => g.id !== currentGroup.id)))
+      .catch(() => {});
+  }, [currentGroup.courseId, currentGroup.groupType, currentGroup.id]);
+
+  const filteredGroups = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return groups.filter(g => 
+      !q || 
+      g.name?.toLowerCase().includes(q) || 
+      g.teacher?.fullName?.toLowerCase().includes(q)
+    );
+  }, [groups, search]);
+
+  const targetGroup = groups.find(g => g.id === targetId);
+  // Optional chaining fallback to 0 for _count.students in case it's somehow missing, but listGroups includes it.
+  const targetCurrentCount = targetGroup?._count?.students ?? 0;
+  const isOverCapacity = targetGroup && targetGroup.maxStudents !== null && (targetCurrentCount + students.length > targetGroup.maxStudents);
+
+  const submit = async () => {
+    if (!targetId || isOverCapacity) return;
+    setBusy(true);
+    try {
+      await switchGroupStudentsBulk(currentGroup.id, students.map(s => s.id), targetId);
+      toast(`تم نقل ${students.length} طالب بنجاح`, 'success');
+      onSuccess();
+    } catch (e) {
+      toast(e instanceof Error ? e.message : 'فشل النقل', 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Dialog open onClose={onClose} maxWidth="xs" fullWidth>
+      <DialogTitle>نقل {students.length > 1 ? 'الطلاب' : 'الطالب'}</DialogTitle>
+      <DialogContent dividers>
+        <Typography variant="body2" sx={{ mb: 2 }}>
+          نقل <strong>{students.length}</strong> طالب من المجموعة <strong>{currentGroup.name}</strong> إلى:
+        </Typography>
+        
+        <TextField 
+          fullWidth 
+          size="small" 
+          placeholder="بحث في المجموعات..." 
+          value={search} 
+          onChange={(e) => setSearch(e.target.value)} 
+          sx={{ mb: 2 }} 
+        />
+
+        <FormControl fullWidth size="small" error={!!isOverCapacity}>
+          <InputLabel>المجموعة الوجهة</InputLabel>
+          <Select value={targetId} label="المجموعة الوجهة" onChange={(e) => setTargetId(e.target.value)}>
+            {filteredGroups.length === 0 && <MenuItem disabled value="">لا توجد مجموعات مطابقة</MenuItem>}
+            {filteredGroups.map((g) => {
+              const capStr = g.maxStudents ? ` (${g._count?.students ?? 0}/${g.maxStudents})` : ` (${g._count?.students ?? 0})`;
+              return (
+                <MenuItem key={g.id} value={g.id}>
+                  {g.name} - {g.teacher?.fullName} {capStr}
+                </MenuItem>
+              );
+            })}
+          </Select>
+          {isOverCapacity && (
+            <Typography variant="caption" color="error" sx={{ mt: 0.5, ml: 1.5 }}>
+              السعة لا تكفي (المتاح: {targetGroup!.maxStudents! - targetCurrentCount} مقعد)
             </Typography>
-          </Box>
-          <Button size="small" color="error" onClick={() => onRemove(s.id)}>{ar.remove}</Button>
-        </Stack>
-      ))}
-    </Box>
+          )}
+        </FormControl>
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={onClose} color="inherit">{ar.cancel}</Button>
+        <Button onClick={submit} variant="contained" disabled={busy || !targetId || isOverCapacity}>{busy ? 'جارٍ...' : 'نقل'}</Button>
+      </DialogActions>
+    </Dialog>
   );
 }
 

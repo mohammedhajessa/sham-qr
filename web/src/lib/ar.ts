@@ -1,7 +1,7 @@
 // Arabic UI strings — single source of truth
 const ar = {
   // App
-  appName: 'SmartAttend',
+  appName: 'Sham Qr',
   appRole: 'مدير النظام',
 
   shell: {

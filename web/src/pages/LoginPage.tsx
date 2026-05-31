@@ -223,7 +223,6 @@ export default function LoginPage() {
               lineHeight: 1.6,
             }}
           >
-            حساب المدرّس التجريبي: altawel@university.edu · password123
           </Typography>
         </CardContent>
       </Card>

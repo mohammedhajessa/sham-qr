@@ -1056,6 +1056,79 @@ router.delete('/groups/:groupId/students/:studentId', async (req, res, next) => 
   }
 });
 
+const switchGroupSchema = z.object({
+  studentIds: z.array(z.string()).min(1),
+  newGroupId: z.string().min(1)
+});
+
+router.post('/groups/:groupId/switch-students', async (req, res, next) => {
+  try {
+    const { studentIds, newGroupId } = switchGroupSchema.parse(req.body);
+    const { groupId } = req.params;
+    
+    if (groupId === newGroupId) {
+      throw badRequest('Target group is the same as current group');
+    }
+
+    const currentGroup = await prisma.group.findUnique({ where: { id: groupId } });
+    if (!currentGroup) throw badRequest('Current group not found');
+
+    const newGroup = await prisma.group.findUnique({ 
+      where: { id: newGroupId },
+      include: { _count: { select: { students: true } } }
+    });
+    if (!newGroup) throw badRequest('Target group not found');
+
+    if (currentGroup.groupType !== newGroup.groupType) {
+      throw badRequest('Target group must be of the same type (theoretical/practical)');
+    }
+
+    // Capacity check
+    if (newGroup.maxStudents !== null) {
+      const currentCount = newGroup._count.students;
+      if (currentCount + studentIds.length > newGroup.maxStudents) {
+        throw badRequest(`Target group capacity exceeded. It only has room for ${newGroup.maxStudents - currentCount} more students.`);
+      }
+    }
+
+    const currentEnrollments = await prisma.groupStudent.findMany({
+      where: { groupId, studentId: { in: studentIds } }
+    });
+    if (currentEnrollments.length !== studentIds.length) {
+      throw badRequest('Some students are not in the current group');
+    }
+
+    const targetEnrollments = await prisma.groupStudent.findMany({
+      where: { groupId: newGroupId, studentId: { in: studentIds } }
+    });
+    if (targetEnrollments.length > 0) {
+      throw conflict('Some students are already in the target group');
+    }
+
+    await prisma.$transaction(async (tx) => {
+      await tx.groupStudent.deleteMany({
+        where: { groupId, studentId: { in: studentIds } }
+      });
+      await tx.groupStudent.createMany({
+        data: studentIds.map(studentId => ({ groupId: newGroupId, studentId }))
+      });
+    });
+
+    await writeAudit({
+      actorId: req.user!.sub,
+      actorRole: req.user!.role,
+      action: 'SWITCH_STUDENT_GROUP_BULK',
+      resource: `Group:${groupId}`,
+      metadata: JSON.stringify({ oldGroupId: groupId, newGroupId, count: studentIds.length, studentIds }),
+      requestId: req.id,
+    });
+
+    res.status(200).json({ success: true });
+  } catch (err) {
+    next(err);
+  }
+});
+
 // Parse an Excel roster and return a preview (no writes).
 // Excel must have a `universityNumber` column. Other columns (fullName, department…) are
 // shown for context only — students must already exist in the system.

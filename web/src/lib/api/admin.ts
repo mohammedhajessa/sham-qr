@@ -248,6 +248,8 @@ export const addGroupStudents = (id: string, studentIds: string[]) =>
   );
 export const removeGroupStudent = (groupId: string, studentId: string) =>
   apiFetch<void>(`/admin/groups/${groupId}/students/${studentId}`, { method: 'DELETE' });
+export const switchGroupStudentsBulk = (groupId: string, studentIds: string[], newGroupId: string) =>
+  apiFetch<{ success: true }>(`/admin/groups/${groupId}/switch-students`, { method: 'POST', body: { studentIds, newGroupId } });
 
 export interface EnrollPreviewRow {
   row: number;

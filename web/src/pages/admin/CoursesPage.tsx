@@ -4,15 +4,16 @@ import Typography from '@mui/material/Typography';
 import Stack from '@mui/material/Stack';
 import TextField from '@mui/material/TextField';
 import MenuItem from '@mui/material/MenuItem';
-import Alert from '@mui/material/Alert';
 import Button from '@mui/material/Button';
-import Chip from '@mui/material/Chip';
 import FormControl from '@mui/material/FormControl';
 import InputLabel from '@mui/material/InputLabel';
 import Select from '@mui/material/Select';
+import Dialog from '@mui/material/Dialog';
+import DialogTitle from '@mui/material/DialogTitle';
+import DialogContent from '@mui/material/DialogContent';
+import DialogActions from '@mui/material/DialogActions';
+import Grid from '@mui/material/Grid';
 import DataTable, { type Column } from '../../components/DataTable.js';
-import EditFormModal from '../../components/EditFormModal.js';
-import { Btn } from '../../components/ui.js';
 import { useToast } from '../../hooks/useToast.js';
 import {
   listCourses,
@@ -23,7 +24,6 @@ import {
 } from '../../lib/api/admin.js';
 import type { AdminCourse, CoursesMeta } from '../../lib/api/admin.js';
 import ar from '../../lib/ar.js';
-import { appConfirm } from '../../lib/appDialog.js';
 
 const SEMESTER_LABEL: Record<string, string> = { '1': ar.courses.semesters['1'], '2': ar.courses.semesters['2'], summer: ar.courses.semesters.summer };
 
@@ -58,7 +58,9 @@ export default function CoursesPage() {
       header: ar.courses.code,
       width: '100px',
       render: (c) => (
-        <Chip label={c.code} size="small" variant="outlined" sx={{ fontFamily: "'IBM Plex Mono', monospace", fontWeight: 700, fontSize: 12 }} />
+        <Typography component="span" sx={{ fontFamily: 'var(--sa-font-mono)', fontSize: 12, bgcolor: 'action.hover', px: 1, py: 0.5, borderRadius: 1, fontWeight: 700 }}>
+          {c.code}
+        </Typography>
       ),
     },
     {
@@ -67,11 +69,7 @@ export default function CoursesPage() {
       render: (c) => (
         <Box>
           <Typography variant="body2" sx={{ fontWeight: 600 }}>{c.name}</Typography>
-          {c.description && (
-            <Typography variant="caption" color="text.secondary">
-              {c.description.length > 60 ? c.description.slice(0, 60) + '…' : c.description}
-            </Typography>
-          )}
+          {c.description && <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>{c.description.length > 60 ? c.description.slice(0, 60) + '…' : c.description}</Typography>}
         </Box>
       ),
     },
@@ -80,9 +78,9 @@ export default function CoursesPage() {
       header: `${ar.courses.college} / ${ar.courses.department}`,
       render: (c) => (
         <Box sx={{ fontSize: 12 }}>
-          {c.college && <Typography variant="body2" sx={{ fontWeight: 500 }}>{c.college}</Typography>}
-          {c.department && <Typography variant="caption" color="text.secondary">{c.department}</Typography>}
-          {!c.college && !c.department && <Typography color="text.disabled">—</Typography>}
+          {c.college && <Typography variant="body2" sx={{ fontWeight: 500, fontSize: 12 }}>{c.college}</Typography>}
+          {c.department && <Typography variant="body2" color="text.secondary" sx={{ fontSize: 12 }}>{c.department}</Typography>}
+          {!c.college && !c.department && <Typography variant="body2" color="text.disabled">—</Typography>}
         </Box>
       ),
     },
@@ -92,9 +90,9 @@ export default function CoursesPage() {
       width: '110px',
       render: (c) => (
         <Box sx={{ fontSize: 12 }}>
-          {c.creditHours != null && <Typography variant="body2">{c.creditHours} س.</Typography>}
-          {c.semester && <Typography variant="caption" color="text.secondary">{SEMESTER_LABEL[c.semester] ?? c.semester}</Typography>}
-          {c.creditHours == null && !c.semester && <Typography color="text.disabled">—</Typography>}
+          {c.creditHours != null && <Typography variant="body2" sx={{ fontSize: 12 }}>{c.creditHours} س.</Typography>}
+          {c.semester && <Typography variant="body2" color="text.secondary" sx={{ fontSize: 12 }}>{SEMESTER_LABEL[c.semester] ?? c.semester}</Typography>}
+          {c.creditHours == null && !c.semester && <Typography variant="body2" color="text.disabled">—</Typography>}
         </Box>
       ),
     },
@@ -110,16 +108,16 @@ export default function CoursesPage() {
       header: '',
       align: 'right',
       render: (c) => (
-        <Stack direction="row" spacing={0.5} sx={{ justifyContent: 'flex-end' }}>
+        <Box sx={{ display: 'flex', gap: 1, justifyContent: 'flex-end' }}>
           <Button size="small" onClick={() => setEditing(c)}>{ar.edit}</Button>
           <Button
             size="small"
-            color="error"
+            color={c._count.groups > 0 ? "inherit" : "error"}
             disabled={c._count.groups > 0}
             title={c._count.groups > 0 ? ar.reassignOrRemoveFirst : undefined}
             onClick={async () => {
               if (c._count.groups > 0) return;
-              if (!(await appConfirm(ar.courses.deleteConfirm(c.name, c.code)))) return;
+              if (!confirm(ar.courses.deleteConfirm(c.name, c.code))) return;
               try {
                 await deleteCourse(c.id);
                 toast(ar.courseDeleted, 'success');
@@ -131,44 +129,41 @@ export default function CoursesPage() {
           >
             {ar.delete}
           </Button>
-        </Stack>
+        </Box>
       ),
     },
   ];
 
   return (
     <>
-      <Box sx={{ mb: 3, display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 2 }}>
+      <Box sx={{ mb: 3, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end' }}>
         <Box>
           <Typography variant="overline" color="text.secondary">{ar.management}</Typography>
-          <Typography variant="h1">{ar.courses.title}</Typography>
+          <Typography variant="h4" component="h1" sx={{ fontWeight: 'bold' }}>{ar.courses.title}</Typography>
         </Box>
-        <Btn variant="primary" onClick={() => setCreating(true)}>{ar.courses.newCourse}</Btn>
+        <Button variant="contained" onClick={() => setCreating(true)}>{ar.courses.newCourse}</Button>
       </Box>
-      <Box>
-        <Stack direction="row" spacing={1.5} useFlexGap sx={{ mb: 2, flexWrap: 'wrap' }}>
+      <Box sx={{ bgcolor: 'background.paper', borderRadius: 2, border: '1px solid', borderColor: 'divider', overflow: 'hidden' }}>
+        <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 2, p: 2, borderBottom: '1px solid', borderColor: 'divider' }}>
           <TextField
             size="small"
             placeholder={ar.courses.searchPlaceholder}
             value={filterSearch}
             onChange={(e) => setFilterSearch(e.target.value)}
-            sx={{ minWidth: 220 }}
           />
-          <FormControl size="small" sx={{ minWidth: 160 }}>
-            <InputLabel>{ar.courses.college}</InputLabel>
-            <Select label={ar.courses.college} value={filterCollege} onChange={(e) => setFilterCollege(e.target.value)}>
+          <FormControl size="small">
+            <Select displayEmpty value={filterCollege} onChange={(e) => setFilterCollege(e.target.value)}>
               <MenuItem value="">{ar.courses.allColleges}</MenuItem>
               {meta.colleges.map((c) => <MenuItem key={c} value={c}>{c}</MenuItem>)}
             </Select>
           </FormControl>
-          <FormControl size="small" sx={{ minWidth: 160 }}>
-            <InputLabel>{ar.courses.department}</InputLabel>
-            <Select label={ar.courses.department} value={filterDept} onChange={(e) => setFilterDept(e.target.value)}>
+          <FormControl size="small">
+            <Select displayEmpty value={filterDept} onChange={(e) => setFilterDept(e.target.value)}>
               <MenuItem value="">{ar.courses.allDepts}</MenuItem>
               {meta.departments.map((d) => <MenuItem key={d} value={d}>{d}</MenuItem>)}
             </Select>
           </FormControl>
-        </Stack>
+        </Box>
         <DataTable columns={columns} rows={data} rowKey={(c) => c.id} loading={loading} emptyMessage={ar.noCourses} />
       </Box>
       {creating && (
@@ -242,44 +237,44 @@ function CourseFormModal({
   };
 
   return (
-    <EditFormModal
-      onClose={onClose}
-      onSubmit={submit}
-      saving={saving}
-      title={course ? ar.editCourse : ar.newCourse}
-      width={540}
-    >
-      <Stack direction="row" spacing={1.5}>
-        <TextField fullWidth size="small" label={`${ar.courses.name} *`} value={name} onChange={(e) => setName(e.target.value)} placeholder="مثال: قواعد البيانات" />
-        <TextField size="small" label={`${ar.courses.code} *`} value={code} onChange={(e) => setCode(e.target.value.toUpperCase())}
-          placeholder="مثال: CS301" sx={{ minWidth: 130 }} slotProps={{ input: { sx: { fontFamily: "'IBM Plex Mono', monospace", textTransform: 'uppercase' } } }} />
-      </Stack>
-      <Stack direction="row" spacing={1.5}>
-        <TextField fullWidth size="small" label={ar.courses.college} value={college} onChange={(e) => setCollege(e.target.value)} placeholder="مثال: كلية الهندسة" />
-        <TextField fullWidth size="small" label={ar.courses.department} value={department} onChange={(e) => setDepartment(e.target.value)} placeholder="مثال: علوم الحاسب" />
-      </Stack>
-      <Stack direction="row" spacing={1.5}>
-        <TextField size="small" type="number" label={ar.courses.creditHours} value={creditHours}
-          onChange={(e) => setCreditHours(e.target.value)} placeholder={ar.courses.creditsHint}
-          slotProps={{ htmlInput: { min: 1, max: 20 } }} sx={{ minWidth: 130 }} />
-        <TextField fullWidth size="small" select label={ar.courses.semester} value={semester} onChange={(e) => setSemester(e.target.value)}>
-          <MenuItem value="">{ar.courses.anyTerm}</MenuItem>
-          <MenuItem value="1">{ar.courses.semesters['1']}</MenuItem>
-          <MenuItem value="2">{ar.courses.semesters['2']}</MenuItem>
-          <MenuItem value="summer">{ar.courses.semesters.summer}</MenuItem>
-        </TextField>
-      </Stack>
-      <TextField
-        fullWidth
-        size="small"
-        multiline
-        rows={3}
-        label={`${ar.courses.description} ${ar.optional}`}
-        value={description}
-        onChange={(e) => setDescription(e.target.value)}
-        placeholder="وصف مختصر للمادة…"
-      />
-      {err && <Alert severity="error">{err}</Alert>}
-    </EditFormModal>
+    <Dialog open onClose={onClose} maxWidth="sm" fullWidth>
+      <DialogTitle>{course ? ar.editCourse : ar.newCourse}</DialogTitle>
+      <DialogContent dividers>
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, pt: 1 }}>
+          <Box sx={{ display: 'flex', gap: 2 }}>
+            <TextField sx={{ flex: 2 }} required label={ar.courses.name} value={name} onChange={(e) => setName(e.target.value)} placeholder="مثال: قواعد البيانات" size="small" />
+            <TextField sx={{ flex: 1 }} required label={ar.courses.code} value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="مثال: CS301" size="small" slotProps={{ htmlInput: { style: { fontFamily: 'var(--sa-font-mono)', textTransform: 'uppercase' } } }} />
+          </Box>
+          <Box sx={{ display: 'flex', gap: 2 }}>
+            <TextField sx={{ flex: 1 }} label={ar.courses.college} value={college} onChange={(e) => setCollege(e.target.value)} placeholder="مثال: كلية الهندسة" size="small" slotProps={{ htmlInput: { list: "college-list" } }} />
+            <datalist id="college-list">
+              {meta.colleges.map((c) => <option key={c} value={c} />)}
+            </datalist>
+            <TextField sx={{ flex: 1 }} label={ar.courses.department} value={department} onChange={(e) => setDepartment(e.target.value)} placeholder="مثال: علوم الحاسب" size="small" slotProps={{ htmlInput: { list: "dept-list" } }} />
+            <datalist id="dept-list">
+              {meta.departments.map((d) => <option key={d} value={d} />)}
+            </datalist>
+          </Box>
+          <Box sx={{ display: 'flex', gap: 2 }}>
+            <TextField sx={{ flex: 1 }} type="number" label={ar.courses.creditHours} value={creditHours} onChange={(e) => setCreditHours(e.target.value)} placeholder={ar.courses.creditsHint} slotProps={{ htmlInput: { min: 1, max: 20 } }} size="small" />
+            <FormControl sx={{ flex: 1 }} size="small">
+              <InputLabel>{ar.courses.semester}</InputLabel>
+              <Select value={semester} label={ar.courses.semester} onChange={(e) => setSemester(e.target.value)}>
+                <MenuItem value="">{ar.courses.anyTerm}</MenuItem>
+                <MenuItem value="1">{ar.courses.semesters['1']}</MenuItem>
+                <MenuItem value="2">{ar.courses.semesters['2']}</MenuItem>
+                <MenuItem value="summer">{ar.courses.semesters.summer}</MenuItem>
+              </Select>
+            </FormControl>
+          </Box>
+          <TextField fullWidth multiline rows={3} label={`${ar.courses.description} ${ar.optional}`} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="وصف مختصر للمادة…" size="small" />
+        </Box>
+        {err && <Typography color="error" variant="body2" sx={{ mt: 2 }}>{err}</Typography>}
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={onClose} color="inherit">{ar.cancel}</Button>
+        <Button onClick={submit} variant="contained" disabled={saving}>{saving ? ar.saving : ar.save}</Button>
+      </DialogActions>
+    </Dialog>
   );
 }
