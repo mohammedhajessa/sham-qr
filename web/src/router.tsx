@@ -13,6 +13,8 @@ import SessionDetailPage from './pages/teacher/SessionDetailPage.js';
 import DashboardPage from './pages/admin/DashboardPage.js';
 import UsersPage from './pages/admin/UsersPage.js';
 import StudentsPage from './pages/admin/StudentsPage.js';
+import CollegesPage from './pages/admin/CollegesPage.js';
+import DepartmentsPage from './pages/admin/DepartmentsPage.js';
 import ClassroomsPage from './pages/admin/ClassroomsPage.js';
 import AdminGroupsPage from './pages/admin/GroupsPage.js';
 import CoursesPage from './pages/admin/CoursesPage.js';
@@ -55,6 +57,8 @@ export const router = createBrowserRouter([
       { path: '/admin/users', element: <UsersPage /> },
       { path: '/admin/students', element: <StudentsPage /> },
       { path: '/admin/students/:id/schedule', element: <StudentSchedulePage /> },
+      { path: '/admin/colleges', element: <CollegesPage /> },
+      { path: '/admin/departments', element: <DepartmentsPage /> },
       { path: '/admin/classrooms', element: <ClassroomsPage /> },
       { path: '/admin/courses', element: <CoursesPage /> },
       { path: '/admin/groups', element: <AdminGroupsPage /> },

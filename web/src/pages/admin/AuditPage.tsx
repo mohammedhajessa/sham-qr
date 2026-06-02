@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
-import Stack from '@mui/material/Stack';
 import TextField from '@mui/material/TextField';
 import MenuItem from '@mui/material/MenuItem';
+import FormControl from '@mui/material/FormControl';
+import Select from '@mui/material/Select';
+import AdminTablePanel from '../../components/AdminTablePanel.js';
 import DataTable, { type Column } from '../../components/DataTable.js';
-import { Btn } from '../../components/ui.js';
 import { useToast } from '../../hooks/useToast.js';
 import { listAudit, type AuditEntry } from '../../lib/api/stats.js';
 import ar from '../../lib/ar.js';
@@ -64,32 +65,30 @@ export default function AuditPage() {
         <Typography variant="overline" color="text.secondary">النظام</Typography>
         <Typography variant="h1">{ar.audit.title}</Typography>
       </Box>
-      <Box>
-        <Stack direction="row" spacing={1.5} useFlexGap sx={{ mb: 2, flexWrap: 'wrap' }}>
-          <TextField
-            size="small"
-            placeholder="تصفية الإجراء (مثال: admin.users)…"
-            value={actionFilter}
-            onChange={(e) => setActionFilter(e.target.value)}
-            onKeyDown={(e) => { if (e.key === 'Enter') load(); }}
-            sx={{ minWidth: 260 }}
-          />
-          <TextField
-            size="small"
-            select
-            value={limit}
-            onChange={(e) => setLimit(Number(e.target.value))}
-            sx={{ minWidth: 120 }}
-          >
-            <MenuItem value={20}>20 إدخال</MenuItem>
-            <MenuItem value={50}>50 إدخال</MenuItem>
-            <MenuItem value={100}>100 إدخال</MenuItem>
-            <MenuItem value={200}>200 إدخال</MenuItem>
-          </TextField>
-          <Btn variant="secondary" onClick={load}>تطبيق</Btn>
-        </Stack>
+      <AdminTablePanel
+        filterColumns={{ xs: '1fr', md: '1fr auto' }}
+        filters={
+          <>
+            <TextField
+              size="small"
+              placeholder="تصفية الإجراء (مثال: admin.users)…"
+              value={actionFilter}
+              onChange={(e) => setActionFilter(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Enter') load(); }}
+            />
+            <FormControl size="small">
+              <Select value={limit} onChange={(e) => setLimit(Number(e.target.value))}>
+                <MenuItem value={20}>20 إدخال</MenuItem>
+                <MenuItem value={50}>50 إدخال</MenuItem>
+                <MenuItem value={100}>100 إدخال</MenuItem>
+                <MenuItem value={200}>200 إدخال</MenuItem>
+              </Select>
+            </FormControl>
+          </>
+        }
+      >
         <DataTable columns={columns} rows={entries} rowKey={(a) => a.id} loading={loading} emptyMessage={ar.auditEntries} />
-      </Box>
+      </AdminTablePanel>
     </>
   );
 }

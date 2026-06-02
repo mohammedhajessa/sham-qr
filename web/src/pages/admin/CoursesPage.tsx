@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { useDebouncedValue } from '../../hooks/useDebouncedValue.js';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 import Stack from '@mui/material/Stack';
@@ -12,7 +13,7 @@ import Dialog from '@mui/material/Dialog';
 import DialogTitle from '@mui/material/DialogTitle';
 import DialogContent from '@mui/material/DialogContent';
 import DialogActions from '@mui/material/DialogActions';
-import Grid from '@mui/material/Grid';
+import AdminTablePanel from '../../components/AdminTablePanel.js';
 import DataTable, { type Column } from '../../components/DataTable.js';
 import { useToast } from '../../hooks/useToast.js';
 import {
@@ -21,11 +22,16 @@ import {
   createCourse,
   updateCourse,
   deleteCourse,
+  fetchColleges,
+  fetchDepartments,
+  type College,
+  type Department,
 } from '../../lib/api/admin.js';
 import type { AdminCourse, CoursesMeta } from '../../lib/api/admin.js';
 import ar from '../../lib/ar.js';
 
 const SEMESTER_LABEL: Record<string, string> = { '1': ar.courses.semesters['1'], '2': ar.courses.semesters['2'], summer: ar.courses.semesters.summer };
+const COURSE_LEVELS = ['1', '2', '3', '4', '5', '6'] as const;
 
 export default function CoursesPage() {
   const [data, setData] = useState<AdminCourse[]>([]);
@@ -35,12 +41,26 @@ export default function CoursesPage() {
   const [editing, setEditing] = useState<AdminCourse | null>(null);
   const [filterCollege, setFilterCollege] = useState('');
   const [filterDept, setFilterDept] = useState('');
+  const [filterLevel, setFilterLevel] = useState('');
   const [filterSearch, setFilterSearch] = useState('');
+  const debouncedSearch = useDebouncedValue(filterSearch);
   const toast = useToast();
+
+  const filteredDepts = useMemo(() => {
+    if (!filterCollege) return meta.departments;
+    const coll = meta.colleges.find((c) => c.name === filterCollege);
+    if (!coll) return meta.departments;
+    return meta.departments.filter((d) => d.collegeId === coll.id);
+  }, [filterCollege, meta]);
 
   const load = () => {
     setLoading(true);
-    listCourses({ college: filterCollege || undefined, department: filterDept || undefined, search: filterSearch || undefined })
+    listCourses({
+      college: filterCollege || undefined,
+      department: filterDept || undefined,
+      level: filterLevel || undefined,
+      search: debouncedSearch || undefined,
+    })
       .then(setData)
       .catch((e) => toast(e instanceof Error ? e.message : ar.loadFailed, 'error'))
       .finally(() => setLoading(false));
@@ -50,7 +70,7 @@ export default function CoursesPage() {
     getCoursesMeta().then(setMeta).catch(() => {});
   }, []);
 
-  useEffect(load, [filterCollege, filterDept, filterSearch]);
+  useEffect(load, [filterCollege, filterDept, filterLevel, debouncedSearch]);
 
   const columns: Column<AdminCourse>[] = [
     {
@@ -86,15 +106,23 @@ export default function CoursesPage() {
     },
     {
       key: 'meta',
-      header: `${ar.courses.creditHours} / ${ar.courses.semester}`,
-      width: '110px',
+      header: `${ar.courses.level} / ${ar.courses.creditHours}`,
+      width: '100px',
       render: (c) => (
         <Box sx={{ fontSize: 12 }}>
-          {c.creditHours != null && <Typography variant="body2" sx={{ fontSize: 12 }}>{c.creditHours} س.</Typography>}
-          {c.semester && <Typography variant="body2" color="text.secondary" sx={{ fontSize: 12 }}>{SEMESTER_LABEL[c.semester] ?? c.semester}</Typography>}
-          {c.creditHours == null && !c.semester && <Typography variant="body2" color="text.disabled">—</Typography>}
+          {c.level && <Typography variant="body2" sx={{ fontSize: 12 }}>{ar.students.year(c.level)}</Typography>}
+          {c.creditHours != null && <Typography variant="body2" color="text.secondary" sx={{ fontSize: 12 }}>{c.creditHours} س.</Typography>}
+          {!c.level && c.creditHours == null && <Typography variant="body2" color="text.disabled">—</Typography>}
         </Box>
       ),
+    },
+    {
+      key: 'semester',
+      header: ar.courses.semester,
+      width: '100px',
+      render: (c) => c.semester
+        ? <Typography variant="body2" sx={{ fontSize: 12 }}>{SEMESTER_LABEL[c.semester] ?? c.semester}</Typography>
+        : <Typography variant="body2" color="text.disabled">—</Typography>,
     },
     {
       key: 'groups',
@@ -139,36 +167,45 @@ export default function CoursesPage() {
       <Box sx={{ mb: 3, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end' }}>
         <Box>
           <Typography variant="overline" color="text.secondary">{ar.management}</Typography>
-          <Typography variant="h4" component="h1" sx={{ fontWeight: 'bold' }}>{ar.courses.title}</Typography>
+          <Typography variant="h1">{ar.courses.title}</Typography>
         </Box>
         <Button variant="contained" onClick={() => setCreating(true)}>{ar.courses.newCourse}</Button>
       </Box>
-      <Box sx={{ bgcolor: 'background.paper', borderRadius: 2, border: '1px solid', borderColor: 'divider', overflow: 'hidden' }}>
-        <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 2, p: 2, borderBottom: '1px solid', borderColor: 'divider' }}>
-          <TextField
-            size="small"
-            placeholder={ar.courses.searchPlaceholder}
-            value={filterSearch}
-            onChange={(e) => setFilterSearch(e.target.value)}
-          />
-          <FormControl size="small">
-            <Select displayEmpty value={filterCollege} onChange={(e) => setFilterCollege(e.target.value)}>
-              <MenuItem value="">{ar.courses.allColleges}</MenuItem>
-              {meta.colleges.map((c) => <MenuItem key={c} value={c}>{c}</MenuItem>)}
-            </Select>
-          </FormControl>
-          <FormControl size="small">
-            <Select displayEmpty value={filterDept} onChange={(e) => setFilterDept(e.target.value)}>
-              <MenuItem value="">{ar.courses.allDepts}</MenuItem>
-              {meta.departments.map((d) => <MenuItem key={d} value={d}>{d}</MenuItem>)}
-            </Select>
-          </FormControl>
-        </Box>
+      <AdminTablePanel
+        filterColumns={{ xs: '1fr', md: '1fr 1fr 1fr 1fr' }}
+        filters={
+          <>
+            <TextField
+              size="small"
+              placeholder={ar.courses.searchPlaceholder}
+              value={filterSearch}
+              onChange={(e) => setFilterSearch(e.target.value)}
+            />
+            <FormControl size="small">
+              <Select displayEmpty value={filterCollege} onChange={(e) => { setFilterCollege(e.target.value); setFilterDept(''); }}>
+                <MenuItem value="">{ar.courses.allColleges}</MenuItem>
+                {meta.colleges.map((c) => <MenuItem key={c.id} value={c.name}>{c.name}</MenuItem>)}
+              </Select>
+            </FormControl>
+            <FormControl size="small">
+              <Select displayEmpty value={filterDept} onChange={(e) => setFilterDept(e.target.value)}>
+                <MenuItem value="">{ar.courses.allDepts}</MenuItem>
+                {filteredDepts.map((d) => <MenuItem key={d.id} value={d.name}>{d.name}</MenuItem>)}
+              </Select>
+            </FormControl>
+            <FormControl size="small">
+              <Select displayEmpty value={filterLevel} onChange={(e) => setFilterLevel(e.target.value)}>
+                <MenuItem value="">{ar.courses.allLevels}</MenuItem>
+                {COURSE_LEVELS.map((l) => <MenuItem key={l} value={l}>{ar.students.year(l)}</MenuItem>)}
+              </Select>
+            </FormControl>
+          </>
+        }
+      >
         <DataTable columns={columns} rows={data} rowKey={(c) => c.id} loading={loading} emptyMessage={ar.noCourses} />
-      </Box>
+      </AdminTablePanel>
       {creating && (
         <CourseFormModal
-          meta={meta}
           onClose={() => setCreating(false)}
           onSaved={() => { setCreating(false); toast(ar.courseCreated, 'success'); load(); getCoursesMeta().then(setMeta).catch(() => {}); }}
         />
@@ -176,7 +213,6 @@ export default function CoursesPage() {
       {editing && (
         <CourseFormModal
           course={editing}
-          meta={meta}
           onClose={() => setEditing(null)}
           onSaved={() => { setEditing(null); toast(ar.courseUpdated, 'success'); load(); getCoursesMeta().then(setMeta).catch(() => {}); }}
         />
@@ -187,12 +223,10 @@ export default function CoursesPage() {
 
 function CourseFormModal({
   course,
-  meta,
   onClose,
   onSaved,
 }: {
   course?: AdminCourse;
-  meta: CoursesMeta;
   onClose: () => void;
   onSaved: () => void;
 }) {
@@ -201,10 +235,26 @@ function CourseFormModal({
   const [description, setDescription] = useState(course?.description ?? '');
   const [college,     setCollege]     = useState(course?.college ?? '');
   const [department,  setDepartment]  = useState(course?.department ?? '');
+  const [level,       setLevel]       = useState(course?.level ?? '');
   const [creditHours, setCreditHours] = useState(course?.creditHours != null ? String(course.creditHours) : '');
   const [semester,    setSemester]    = useState(course?.semester ?? '');
+  const [collegesList, setCollegesList] = useState<College[]>([]);
+  const [departmentsList, setDepartmentsList] = useState<Department[]>([]);
   const [err,         setErr]         = useState<string | null>(null);
   const [saving,      setSaving]      = useState(false);
+
+  useEffect(() => {
+    fetchColleges().then(setCollegesList).catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    const selectedCollege = collegesList.find((c) => c.name === college);
+    if (selectedCollege) {
+      fetchDepartments(selectedCollege.id).then(setDepartmentsList).catch(() => {});
+    } else {
+      fetchDepartments().then(setDepartmentsList).catch(() => {});
+    }
+  }, [college, collegesList]);
 
   const submit = async () => {
     const errs: string[] = [];
@@ -223,6 +273,7 @@ function CourseFormModal({
         description: description.trim() || undefined,
         college:     college.trim()     || undefined,
         department:  department.trim()  || undefined,
+        level:       level              || undefined,
         creditHours: creditHours        ? Number(creditHours) : undefined,
         semester:    semester           || undefined,
       };
@@ -245,15 +296,41 @@ function CourseFormModal({
             <TextField sx={{ flex: 2 }} required label={ar.courses.name} value={name} onChange={(e) => setName(e.target.value)} placeholder="مثال: قواعد البيانات" size="small" />
             <TextField sx={{ flex: 1 }} required label={ar.courses.code} value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="مثال: CS301" size="small" slotProps={{ htmlInput: { style: { fontFamily: 'var(--sa-font-mono)', textTransform: 'uppercase' } } }} />
           </Box>
-          <Box sx={{ display: 'flex', gap: 2 }}>
-            <TextField sx={{ flex: 1 }} label={ar.courses.college} value={college} onChange={(e) => setCollege(e.target.value)} placeholder="مثال: كلية الهندسة" size="small" slotProps={{ htmlInput: { list: "college-list" } }} />
-            <datalist id="college-list">
-              {meta.colleges.map((c) => <option key={c} value={c} />)}
-            </datalist>
-            <TextField sx={{ flex: 1 }} label={ar.courses.department} value={department} onChange={(e) => setDepartment(e.target.value)} placeholder="مثال: علوم الحاسب" size="small" slotProps={{ htmlInput: { list: "dept-list" } }} />
-            <datalist id="dept-list">
-              {meta.departments.map((d) => <option key={d} value={d} />)}
-            </datalist>
+          <Box sx={{ display: 'flex', gap: 2, flexWrap: 'wrap' }}>
+            <TextField
+              sx={{ flex: 1, minWidth: 140 }}
+              size="small"
+              select
+              label={ar.courses.college}
+              value={college}
+              onChange={(e) => { setCollege(e.target.value); setDepartment(''); }}
+            >
+              <MenuItem value="">—</MenuItem>
+              {collegesList.map((c) => <MenuItem key={c.id} value={c.name}>{c.name}</MenuItem>)}
+            </TextField>
+            <TextField
+              sx={{ flex: 1, minWidth: 140 }}
+              size="small"
+              select
+              label={ar.courses.department}
+              value={department}
+              onChange={(e) => setDepartment(e.target.value)}
+              disabled={!college}
+            >
+              <MenuItem value="">—</MenuItem>
+              {departmentsList.map((d) => <MenuItem key={d.id} value={d.name}>{d.name}</MenuItem>)}
+            </TextField>
+            <TextField
+              sx={{ minWidth: 120 }}
+              size="small"
+              select
+              label={ar.courses.level}
+              value={level}
+              onChange={(e) => setLevel(e.target.value)}
+            >
+              <MenuItem value="">—</MenuItem>
+              {COURSE_LEVELS.map((l) => <MenuItem key={l} value={l}>{ar.students.year(l)}</MenuItem>)}
+            </TextField>
           </Box>
           <Box sx={{ display: 'flex', gap: 2 }}>
             <TextField sx={{ flex: 1 }} type="number" label={ar.courses.creditHours} value={creditHours} onChange={(e) => setCreditHours(e.target.value)} placeholder={ar.courses.creditsHint} slotProps={{ htmlInput: { min: 1, max: 20 } }} size="small" />

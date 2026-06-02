@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useMemo } from 'react';
+import { useEffect, useState, useMemo } from 'react';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 import Stack from '@mui/material/Stack';
@@ -26,10 +26,12 @@ import Dialog from '@mui/material/Dialog';
 import DialogTitle from '@mui/material/DialogTitle';
 import DialogContent from '@mui/material/DialogContent';
 import DialogActions from '@mui/material/DialogActions';
+import AdminTablePanel from '../../components/AdminTablePanel.js';
 import DataTable, { type Column } from '../../components/DataTable.js';
 import Modal from '../../components/Modal.js';
 import EditFormModal from '../../components/EditFormModal.js';
 import { Btn, Pill, Spinner } from '../../components/ui.js';
+import { useDebouncedValue } from '../../hooks/useDebouncedValue.js';
 import { useToast } from '../../hooks/useToast.js';
 import {
   listGroups,
@@ -76,7 +78,7 @@ export default function GroupsPage() {
   const [filterTeacher,setFilterTeacher]= useState('');
   const [filterType,   setFilterType]   = useState('');
   const [filterSearch, setFilterSearch] = useState('');
-  const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const debouncedSearch = useDebouncedValue(filterSearch);
 
   const toast = useToast();
 
@@ -87,7 +89,7 @@ export default function GroupsPage() {
       courseId:  filterCourse  || undefined,
       teacherId: filterTeacher || undefined,
       groupType: (filterType as 'theoretical' | 'practical') || undefined,
-      search:    filterSearch  || undefined,
+      search:    debouncedSearch || undefined,
     })
       .then(setPaged)
       .catch((e) => toast(e instanceof Error ? e.message : ar.loadFailed, 'error'))
@@ -99,13 +101,9 @@ export default function GroupsPage() {
     listUsers({ role: 'TEACHER', limit: 200 }).then((r) => setTeachers(r.data)).catch(() => {});
   }, []);
 
-  useEffect(() => { load(page); }, [filterCourse, filterTeacher, filterType, page]);
+  useEffect(() => { load(page); }, [filterCourse, filterTeacher, filterType, page, debouncedSearch]);
 
-  const onSearchChange = (v: string) => {
-    setFilterSearch(v);
-    if (searchTimer.current) clearTimeout(searchTimer.current);
-    searchTimer.current = setTimeout(() => { setPage(1); load(1); }, 300);
-  };
+  useEffect(() => { setPage(1); }, [debouncedSearch]);
 
   const rows = paged?.data ?? [];
   const total = paged?.total ?? 0;
@@ -167,40 +165,48 @@ export default function GroupsPage() {
         </Box>
         <Btn variant="primary" onClick={() => setCreating(true)}>{ar.groups.newGroup}</Btn>
       </Box>
-      <Box>
-        <Stack direction="row" spacing={1.5} useFlexGap sx={{ mb: 1.5, flexWrap: 'wrap' }}>
-          <TextField size="small" placeholder={ar.groups.searchPlaceholder} value={filterSearch} onChange={(e) => onSearchChange(e.target.value)} sx={{ minWidth: 200 }} />
-          <FormControl size="small" sx={{ minWidth: 180 }}>
-            <InputLabel>{ar.groups.course}</InputLabel>
-            <Select label={ar.groups.course} value={filterCourse} onChange={(e) => { setFilterCourse(e.target.value); setPage(1); }}>
-              <MenuItem value="">{ar.groups.allCourses}</MenuItem>
-              {courses.map((c) => <MenuItem key={c.id} value={c.id}>{c.code} — {c.name}</MenuItem>)}
-            </Select>
-          </FormControl>
-          <FormControl size="small" sx={{ minWidth: 160 }}>
-            <InputLabel>{ar.groups.teacher}</InputLabel>
-            <Select label={ar.groups.teacher} value={filterTeacher} onChange={(e) => { setFilterTeacher(e.target.value); setPage(1); }}>
-              <MenuItem value="">{ar.groups.allTeachers}</MenuItem>
-              {teachers.map((t) => <MenuItem key={t.id} value={t.id}>{t.fullName}</MenuItem>)}
-            </Select>
-          </FormControl>
-          <FormControl size="small" sx={{ minWidth: 120 }}>
-            <InputLabel>{ar.groups.type}</InputLabel>
-            <Select label={ar.groups.type} value={filterType} onChange={(e) => { setFilterType(e.target.value); setPage(1); }}>
-              <MenuItem value="">{ar.groups.allTypes}</MenuItem>
-              <MenuItem value="theoretical">{ar.groups.types.theoretical}</MenuItem>
-              <MenuItem value="practical">{ar.groups.types.practical}</MenuItem>
-            </Select>
-          </FormControl>
-        </Stack>
-        {(filterCourse || filterTeacher || filterType || filterSearch) && (
-          <Stack direction="row" spacing={1} useFlexGap sx={{ mb: 1.5, flexWrap: 'wrap', alignItems: 'center' }}>
-            {filterCourse && <Chip label={courses.find((c) => c.id === filterCourse)?.code ?? filterCourse} size="small" onDelete={() => { setFilterCourse(''); setPage(1); }} />}
-            {filterTeacher && <Chip label={teachers.find((t) => t.id === filterTeacher)?.fullName ?? filterTeacher} size="small" onDelete={() => { setFilterTeacher(''); setPage(1); }} />}
-            {filterType && <Chip label={ar.groups.types[filterType as keyof typeof ar.groups.types] ?? filterType} size="small" onDelete={() => { setFilterType(''); setPage(1); }} />}
-            <Button size="small" onClick={() => { setFilterCourse(''); setFilterTeacher(''); setFilterType(''); setFilterSearch(''); setPage(1); }}>مسح الكل</Button>
-          </Stack>
-        )}
+      <AdminTablePanel
+        filterColumns={{ xs: '1fr', md: 'repeat(4, minmax(0, 1fr))' }}
+        filters={
+          <>
+            <TextField
+              size="small"
+              placeholder={ar.groups.searchPlaceholder}
+              value={filterSearch}
+              onChange={(e) => { setFilterSearch(e.target.value); setPage(1); }}
+            />
+            <FormControl size="small">
+              <Select displayEmpty value={filterCourse} onChange={(e) => { setFilterCourse(e.target.value); setPage(1); }}>
+                <MenuItem value="">{ar.groups.allCourses}</MenuItem>
+                {courses.map((c) => <MenuItem key={c.id} value={c.id}>{c.code} — {c.name}</MenuItem>)}
+              </Select>
+            </FormControl>
+            <FormControl size="small">
+              <Select displayEmpty value={filterTeacher} onChange={(e) => { setFilterTeacher(e.target.value); setPage(1); }}>
+                <MenuItem value="">{ar.groups.allTeachers}</MenuItem>
+                {teachers.map((t) => <MenuItem key={t.id} value={t.id}>{t.fullName}</MenuItem>)}
+              </Select>
+            </FormControl>
+            <FormControl size="small">
+              <Select displayEmpty value={filterType} onChange={(e) => { setFilterType(e.target.value); setPage(1); }}>
+                <MenuItem value="">{ar.groups.allTypes}</MenuItem>
+                <MenuItem value="theoretical">{ar.groups.types.theoretical}</MenuItem>
+                <MenuItem value="practical">{ar.groups.types.practical}</MenuItem>
+              </Select>
+            </FormControl>
+          </>
+        }
+        belowFilters={
+          (filterCourse || filterTeacher || filterType || filterSearch) ? (
+            <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap', alignItems: 'center' }}>
+              {filterCourse && <Chip label={courses.find((c) => c.id === filterCourse)?.code ?? filterCourse} size="small" onDelete={() => { setFilterCourse(''); setPage(1); }} />}
+              {filterTeacher && <Chip label={teachers.find((t) => t.id === filterTeacher)?.fullName ?? filterTeacher} size="small" onDelete={() => { setFilterTeacher(''); setPage(1); }} />}
+              {filterType && <Chip label={ar.groups.types[filterType as keyof typeof ar.groups.types] ?? filterType} size="small" onDelete={() => { setFilterType(''); setPage(1); }} />}
+              <Button size="small" onClick={() => { setFilterCourse(''); setFilterTeacher(''); setFilterType(''); setFilterSearch(''); setPage(1); }}>مسح الكل</Button>
+            </Stack>
+          ) : undefined
+        }
+      >
         <DataTable
           columns={columns}
           rows={rows}
@@ -212,7 +218,7 @@ export default function GroupsPage() {
           total={total}
           onPageChange={(p) => setPage(p)}
         />
-      </Box>
+      </AdminTablePanel>
       {creating && (
         <GroupFormModal onClose={() => setCreating(false)} onSaved={() => { setCreating(false); toast(ar.groupCreated, 'success'); load(); }} />
       )}

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
@@ -7,15 +7,21 @@ import TextField from '@mui/material/TextField';
 import MenuItem from '@mui/material/MenuItem';
 import Alert from '@mui/material/Alert';
 import Button from '@mui/material/Button';
+import AdminTablePanel from '../../components/AdminTablePanel.js';
 import DataTable, { type Column } from '../../components/DataTable.js';
 import EditFormModal from '../../components/EditFormModal.js';
 import { Btn, Pill } from '../../components/ui.js';
+import { useDebouncedValue } from '../../hooks/useDebouncedValue.js';
 import { useToast } from '../../hooks/useToast.js';
 import {
   listStudents,
   createStudent,
   updateStudent,
   resetDeviceBinding,
+  fetchColleges,
+  fetchDepartments,
+  type College,
+  type Department,
   type AdminStudent,
 } from '../../lib/api/admin.js';
 import ar from '../../lib/ar.js';
@@ -29,21 +35,22 @@ export default function StudentsPage() {
   const [pages, setPages] = useState(1);
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
+  const debouncedSearch = useDebouncedValue(search);
   const [loading, setLoading] = useState(false);
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<AdminStudent | null>(null);
   const toast = useToast();
   const navigate = useNavigate();
 
-  const load = () => {
+  const load = useCallback(() => {
     setLoading(true);
-    listStudents({ page, limit: 25, search: search || undefined })
+    listStudents({ page, limit: 25, search: debouncedSearch || undefined })
       .then((r) => { setData(r.data); setTotal(r.total); setPages(r.pages); })
       .catch((e) => toast(e instanceof Error ? e.message : ar.loadFailed, 'error'))
       .finally(() => setLoading(false));
-  };
+  }, [page, debouncedSearch, toast]);
 
-  useEffect(load, [page]);
+  useEffect(() => { load(); }, [load]);
 
   const resetDevice = async (s: AdminStudent) => {
     if (!(await appConfirm(ar.students.resetConfirm))) return;
@@ -131,19 +138,16 @@ export default function StudentsPage() {
         </Box>
         <Btn variant="primary" onClick={() => setCreating(true)}>{ar.students.newStudent}</Btn>
       </Box>
-      <Box>
-        <Stack direction="row" spacing={1.5} useFlexGap sx={{ mb: 2, flexWrap: 'wrap' }}>
+      <AdminTablePanel
+        filters={
           <TextField
             size="small"
             placeholder="ابحث برقم الطالب أو الاسم أو البريد…"
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            onKeyDown={(e) => { if (e.key === 'Enter') { setPage(1); load(); } }}
-            sx={{ minWidth: 280 }}
+            onChange={(e) => { setSearch(e.target.value); setPage(1); }}
           />
-          <Btn variant="secondary" onClick={() => { setPage(1); load(); }}>{ar.search}</Btn>
-        </Stack>
-
+        }
+      >
         <DataTable
           columns={columns}
           rows={data}
@@ -155,7 +159,7 @@ export default function StudentsPage() {
           onPageChange={setPage}
           emptyMessage="لا يوجد طلاب بعد."
         />
-      </Box>
+      </AdminTablePanel>
 
       {creating && (
         <StudentFormModal
@@ -192,6 +196,21 @@ function StudentFormModal({
   const [college, setCollege] = useState(student?.college ?? '');
   const [err, setErr] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [collegesList, setCollegesList] = useState<College[]>([]);
+  const [departmentsList, setDepartmentsList] = useState<Department[]>([]);
+
+  useEffect(() => {
+    fetchColleges().then(setCollegesList).catch(console.error);
+  }, []);
+
+  useEffect(() => {
+    const selectedCollege = collegesList.find(c => c.name === college);
+    if (selectedCollege) {
+      fetchDepartments(selectedCollege.id).then(setDepartmentsList).catch(console.error);
+    } else {
+      fetchDepartments().then(setDepartmentsList).catch(console.error);
+    }
+  }, [college, collegesList]);
 
   const submit = async () => {
     setSaving(true);
@@ -250,9 +269,15 @@ function StudentFormModal({
           <MenuItem value="">—</MenuItem>
           {LEVELS.map((l) => <MenuItem key={l} value={l}>{ar.students.year(l)}</MenuItem>)}
         </TextField>
-        <TextField fullWidth size="small" label={ar.students.department} value={department} onChange={(e) => setDepartment(e.target.value)} placeholder="مثال: علوم الحاسب" />
+        <TextField fullWidth size="small" select label={ar.students.college} value={college} onChange={(e) => { setCollege(e.target.value); setDepartment(''); }}>
+          <MenuItem value="">—</MenuItem>
+          {collegesList.map((c) => <MenuItem key={c.id} value={c.name}>{c.name}</MenuItem>)}
+        </TextField>
       </Stack>
-      <TextField fullWidth size="small" label={ar.students.college} value={college} onChange={(e) => setCollege(e.target.value)} placeholder="مثال: كلية الهندسة" />
+      <TextField fullWidth size="small" select label={ar.students.department} value={department} onChange={(e) => setDepartment(e.target.value)}>
+        <MenuItem value="">—</MenuItem>
+        {departmentsList.map((d) => <MenuItem key={d.id} value={d.name}>{d.name}</MenuItem>)}
+      </TextField>
       <TextField
         fullWidth
         size="small"

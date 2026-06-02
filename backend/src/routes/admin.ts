@@ -9,6 +9,40 @@ import { parsePaging, paged } from '../lib/pagination.js';
 import { writeAudit } from '../services/audit.js';
 
 const router = Router();
+
+async function resolveCollegeAndDepartment(collegeName?: string | null, departmentName?: string | null) {
+  let collegeId: string | null = null;
+  let departmentId: string | null = null;
+
+  if (collegeName) {
+    const coll = await prisma.college.upsert({
+      where: { name: collegeName },
+      update: {},
+      create: { name: collegeName },
+    });
+    collegeId = coll.id;
+  }
+
+  if (departmentName) {
+    if (!collegeId) {
+      const defaultColl = await prisma.college.upsert({
+        where: { name: 'Unknown College' },
+        update: {},
+        create: { name: 'Unknown College' },
+      });
+      collegeId = defaultColl.id;
+    }
+    const dept = await prisma.department.upsert({
+      where: { collegeId_name: { collegeId, name: departmentName } },
+      update: {},
+      create: { collegeId, name: departmentName },
+    });
+    departmentId = dept.id;
+  }
+
+  return { collegeId, departmentId };
+}
+
 router.use(requireAuth, requireRole('ADMIN'));
 
 // ---------------------------------------------------------------------------
@@ -139,18 +173,8 @@ const studentListQuery = z.object({
 router.get('/students/meta', async (_req, res, next) => {
   try {
     const [depts, colleges, levels] = await Promise.all([
-      prisma.student.findMany({
-        where:   { department: { not: null } },
-        select:  { department: true },
-        distinct: ['department'],
-        orderBy: { department: 'asc' },
-      }),
-      prisma.student.findMany({
-        where:   { college: { not: null } },
-        select:  { college: true },
-        distinct: ['college'],
-        orderBy: { college: 'asc' },
-      }),
+      prisma.department.findMany({ select: { name: true }, orderBy: { name: 'asc' } }),
+      prisma.college.findMany({ select: { name: true }, orderBy: { name: 'asc' } }),
       prisma.student.findMany({
         where:   { level: { not: null } },
         select:  { level: true },
@@ -159,8 +183,8 @@ router.get('/students/meta', async (_req, res, next) => {
       }),
     ]);
     res.json({
-      departments: depts.map((d) => d.department!),
-      colleges:    colleges.map((c) => c.college!),
+      departments: depts.map((d) => d.name),
+      colleges:    colleges.map((c) => c.name),
       levels:      levels.map((l) => l.level!),
     });
   } catch (err) {
@@ -196,6 +220,8 @@ router.get('/students', async (req, res, next) => {
           user: { select: { email: true, fullName: true } },
           binding: { select: { deviceFingerprint: true, firstSeenAt: true } },
           _count: { select: { groups: true } },
+          college: true,
+          department: true,
         },
         orderBy: { universityNumber: 'asc' },
         skip,
@@ -209,8 +235,8 @@ router.get('/students', async (req, res, next) => {
           id: s.id,
           universityNumber: s.universityNumber,
           level: s.level ?? null,
-          department: s.department ?? null,
-          college: s.college ?? null,
+          department: s.department?.name ?? null,
+          college: s.college?.name ?? null,
           email: s.user.email,
           fullName: s.user.fullName,
           groupsCount: s._count.groups,
@@ -244,7 +270,7 @@ router.patch('/students/:id', async (req, res, next) => {
     const data = updateStudentSchema.parse(req.body);
     const student = await prisma.student.findUnique({
       where: { id: req.params.id },
-      include: { user: true },
+      include: { user: true, college: true, department: true },
     });
     if (!student) throw notFound('Student not found');
     const userPatch: Record<string, unknown> = {};
@@ -254,8 +280,14 @@ router.patch('/students/:id', async (req, res, next) => {
     const studentPatch: Record<string, unknown> = {};
     if (data.universityNumber !== undefined) studentPatch.universityNumber = data.universityNumber;
     if (data.level !== undefined) studentPatch.level = data.level;
-    if (data.department !== undefined) studentPatch.department = data.department;
-    if (data.college !== undefined) studentPatch.college = data.college;
+    if (data.department !== undefined || data.college !== undefined) {
+      const { collegeId, departmentId } = await resolveCollegeAndDepartment(
+        data.college !== undefined ? data.college : student.college?.name,
+        data.department !== undefined ? data.department : student.department?.name
+      );
+      if (data.college !== undefined) studentPatch.collegeId = data.college === null ? null : collegeId;
+      if (data.department !== undefined) studentPatch.departmentId = data.department === null ? null : departmentId;
+    }
     await prisma.$transaction([
       Object.keys(userPatch).length
         ? prisma.user.update({ where: { id: student.userId }, data: userPatch })
@@ -303,12 +335,13 @@ router.post('/students', async (req, res, next) => {
     const existingNo = await prisma.student.findUnique({ where: { universityNumber: data.universityNumber } });
     if (existingNo) throw conflict('University number already in use');
 
+    const { collegeId, departmentId } = await resolveCollegeAndDepartment(data.college, data.department);
     const student = await prisma.student.create({
       data: {
         universityNumber: data.universityNumber,
         level: data.level,
-        department: data.department,
-        college: data.college,
+        department: departmentId ? { connect: { id: departmentId } } : undefined,
+        college: collegeId ? { connect: { id: collegeId } } : undefined,
         user: {
           create: {
             email: data.email,
@@ -318,14 +351,14 @@ router.post('/students', async (req, res, next) => {
           },
         },
       },
-      include: { user: { select: { email: true, fullName: true } } },
+      include: { user: { select: { email: true, fullName: true } }, college: true, department: true },
     });
     res.status(201).json({
       id: student.id,
       universityNumber: student.universityNumber,
       level: student.level,
-      department: student.department,
-      college: student.college,
+      department: student.department?.name ?? null,
+      college: student.college?.name ?? null,
       email: student.user.email,
       fullName: student.user.fullName,
     });
@@ -632,6 +665,8 @@ router.delete('/classrooms/:id', async (req, res, next) => {
 // Courses
 // ---------------------------------------------------------------------------
 
+const courseLevelSchema = z.enum(['1', '2', '3', '4', '5', '6']);
+
 const courseSchema = z.object({
   name:        z.string().min(1),
   code:        z.string().min(1).max(20),
@@ -640,29 +675,28 @@ const courseSchema = z.object({
   department:  z.string().min(1).optional(),
   creditHours: z.number().int().positive().max(20).optional(),
   semester:    z.enum(['1', '2', 'summer']).optional(),
+  level:       courseLevelSchema.optional(),
 });
 
-const updateCourseSchema = courseSchema.partial().refine(
-  (v) => Object.keys(v).length > 0,
-  { message: 'No fields to update' },
-);
+const updateCourseSchema = courseSchema
+  .partial()
+  .extend({ level: z.union([courseLevelSchema, z.null()]).optional() })
+  .refine((v) => Object.keys(v).length > 0, { message: 'No fields to update' });
 
 const courseListQuery = z.object({
   search:     z.string().optional(),
   college:    z.string().optional(),
   department: z.string().optional(),
+  level:      courseLevelSchema.optional(),
 });
 
 router.get('/courses/meta', async (_req, res, next) => {
   try {
     const [colleges, departments] = await Promise.all([
-      prisma.course.findMany({ where: { college: { not: null } }, select: { college: true }, distinct: ['college'] }),
-      prisma.course.findMany({ where: { department: { not: null } }, select: { department: true }, distinct: ['department'] }),
+      prisma.college.findMany({ select: { id: true, name: true }, orderBy: { name: 'asc' } }),
+      prisma.department.findMany({ select: { id: true, name: true, collegeId: true }, orderBy: { name: 'asc' } }),
     ]);
-    res.json({
-      colleges:    colleges.map((c) => c.college!).sort(),
-      departments: departments.map((c) => c.department!).sort(),
-    });
+    res.json({ colleges, departments });
   } catch (err) {
     next(err);
   }
@@ -670,10 +704,11 @@ router.get('/courses/meta', async (_req, res, next) => {
 
 router.get('/courses', async (req, res, next) => {
   try {
-    const { search, college, department } = courseListQuery.parse(req.query);
+    const { search, college, department, level } = courseListQuery.parse(req.query);
     const where: Record<string, unknown> = {};
-    if (college)    where.college    = college;
-    if (department) where.department = department;
+    if (college)    where.college    = { name: college };
+    if (department) where.department = { name: department };
+    if (level)      where.level      = level;
     if (search) {
       (where as Record<string, unknown>).OR = [
         { name: { contains: search } },
@@ -682,10 +717,14 @@ router.get('/courses', async (req, res, next) => {
     }
     const courses = await prisma.course.findMany({
       where,
-      include: { _count: { select: { groups: true } } },
+      include: { _count: { select: { groups: true } }, college: true, department: true },
       orderBy: { name: 'asc' },
     });
-    res.json(courses);
+    res.json(courses.map(c => ({
+      ...c,
+      college: c.college?.name ?? null,
+      department: c.department?.name ?? null,
+    })));
   } catch (err) {
     next(err);
   }
@@ -694,12 +733,23 @@ router.get('/courses', async (req, res, next) => {
 router.post('/courses', async (req, res, next) => {
   try {
     const data = courseSchema.parse(req.body);
+    const { college, department, ...courseFields } = data;
+    const { collegeId, departmentId } = await resolveCollegeAndDepartment(college, department);
     try {
       const course = await prisma.course.create({
-        data: { ...data, code: data.code.toUpperCase() },
-        include: { _count: { select: { groups: true } } },
+        data: {
+          name: courseFields.name,
+          code: courseFields.code.toUpperCase(),
+          description: courseFields.description,
+          creditHours: courseFields.creditHours,
+          semester: courseFields.semester,
+          level: courseFields.level,
+          collegeId,
+          departmentId,
+        },
+        include: { _count: { select: { groups: true } }, college: true, department: true },
       });
-      res.status(201).json(course);
+      res.status(201).json({...course, college: course.college?.name ?? null, department: course.department?.name ?? null});
     } catch (e: unknown) {
       if ((e as { code?: string }).code === 'P2002') throw conflict('Course code already exists');
       throw e;
@@ -712,14 +762,25 @@ router.post('/courses', async (req, res, next) => {
 router.patch('/courses/:id', async (req, res, next) => {
   try {
     const data = updateCourseSchema.parse(req.body);
-    const patch = { ...data, ...(data.code ? { code: data.code.toUpperCase() } : {}) };
+    const patch: any = { ...data, ...(data.code ? { code: data.code.toUpperCase() } : {}) };
+    if (patch.college !== undefined || patch.department !== undefined) {
+      const course = await prisma.course.findUnique({ where: { id: req.params.id }, include: { college: true, department: true } });
+      const { collegeId, departmentId } = await resolveCollegeAndDepartment(
+        patch.college !== undefined ? patch.college : course?.college?.name,
+        patch.department !== undefined ? patch.department : course?.department?.name
+      );
+      patch.collegeId = patch.college === null ? null : collegeId;
+      patch.departmentId = patch.department === null ? null : departmentId;
+      delete patch.college;
+      delete patch.department;
+    }
     try {
       const course = await prisma.course.update({
         where: { id: req.params.id },
         data: patch,
-        include: { _count: { select: { groups: true } } },
+        include: { _count: { select: { groups: true } }, college: true, department: true },
       });
-      res.json(course);
+      res.json({...course, college: course.college?.name ?? null, department: course.department?.name ?? null});
     } catch (e: unknown) {
       if ((e as { code?: string }).code === 'P2002') throw conflict('Course code already exists');
       throw e;
@@ -1021,7 +1082,7 @@ router.get('/groups/:id/students', async (req, res, next) => {
   try {
     const rows = await prisma.groupStudent.findMany({
       where: { groupId: req.params.id },
-      include: { student: { include: { user: true } } },
+      include: { student: { include: { user: true, department: true, college: true } } },
       orderBy: { student: { universityNumber: 'asc' } },
     });
     res.json(
@@ -1119,8 +1180,8 @@ router.post('/groups/:groupId/switch-students', async (req, res, next) => {
       actorRole: req.user!.role,
       action: 'SWITCH_STUDENT_GROUP_BULK',
       resource: `Group:${groupId}`,
-      metadata: JSON.stringify({ oldGroupId: groupId, newGroupId, count: studentIds.length, studentIds }),
-      requestId: req.id,
+      metadata: { oldGroupId: groupId, newGroupId, count: studentIds.length, studentIds },
+      requestId: req.requestId ?? null,
     });
 
     res.status(200).json({ success: true });
@@ -1229,6 +1290,8 @@ router.get('/students/:id/schedule', async (req, res, next) => {
       where: { id: req.params.id },
       include: {
         user: { select: { fullName: true, email: true } },
+        college: true,
+        department: true,
         groups: {
           include: {
             group: {
@@ -1248,8 +1311,8 @@ router.get('/students/:id/schedule', async (req, res, next) => {
       universityNumber: student.universityNumber,
       fullName: student.user.fullName,
       email: student.user.email,
-      college: student.college,
-      department: student.department,
+      college: student.college?.name ?? null,
+      department: student.department?.name ?? null,
       level: student.level,
       groups: student.groups.map((gs) => gs.group),
     });

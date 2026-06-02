@@ -16,6 +16,7 @@ import Chip from '@mui/material/Chip';
 import FormControl from '@mui/material/FormControl';
 import InputLabel from '@mui/material/InputLabel';
 import Grid from '@mui/material/Grid';
+import AdminTablePanel from '../../components/AdminTablePanel.js';
 import DataTable, { type Column } from '../../components/DataTable.js';
 import { useToast } from '../../hooks/useToast.js';
 import {
@@ -121,13 +122,13 @@ export default function ClassroomsPage() {
       <Box sx={{ mb: 3, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end' }}>
         <Box>
           <Typography variant="overline" color="text.secondary">{ar.management}</Typography>
-          <Typography variant="h4" component="h1" sx={{ fontWeight: 'bold' }}>{ar.classrooms.title}</Typography>
+          <Typography variant="h1">{ar.classrooms.title}</Typography>
         </Box>
         <Button variant="contained" onClick={() => setCreating(true)}>{ar.classrooms.newRoom}</Button>
       </Box>
-      <Box sx={{ bgcolor: 'background.paper', borderRadius: 2, border: '1px solid', borderColor: 'divider', overflow: 'hidden' }}>
+      <AdminTablePanel>
         <DataTable columns={columns} rows={data} rowKey={(c) => c.id} loading={loading} emptyMessage={ar.noClassrooms} />
-      </Box>
+      </AdminTablePanel>
       {creating && (
         <ClassroomFormModal
           onClose={() => setCreating(false)}

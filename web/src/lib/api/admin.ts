@@ -45,13 +45,14 @@ export interface AdminCourse {
   department: string | null;
   creditHours: number | null;
   semester: string | null;
+  level: string | null;
   createdAt: string;
   _count: { groups: number };
 }
 
 export interface CoursesMeta {
-  colleges: string[];
-  departments: string[];
+  colleges: { id: string; name: string }[];
+  departments: { id: string; name: string; collegeId: string }[];
 }
 
 export interface GroupSchedule {
@@ -196,6 +197,7 @@ export interface CourseListQuery {
   search?: string;
   college?: string;
   department?: string;
+  level?: string;
 }
 export const getCoursesMeta = () => apiFetch<CoursesMeta>('/admin/courses/meta');
 export const listCourses = (q: CourseListQuery = {}) => {
@@ -203,12 +205,13 @@ export const listCourses = (q: CourseListQuery = {}) => {
   if (q.search)     p.set('search',     q.search);
   if (q.college)    p.set('college',    q.college);
   if (q.department) p.set('department', q.department);
+  if (q.level)      p.set('level',      q.level);
   const qs = p.toString();
   return apiFetch<AdminCourse[]>(`/admin/courses${qs ? `?${qs}` : ''}`);
 };
-export const createCourse = (data: { name: string; code: string; description?: string; college?: string; department?: string; creditHours?: number; semester?: string }) =>
+export const createCourse = (data: { name: string; code: string; description?: string; college?: string; department?: string; creditHours?: number; semester?: string; level?: string }) =>
   apiFetch<AdminCourse>('/admin/courses', { method: 'POST', body: data });
-export const updateCourse = (id: string, data: Partial<{ name: string; code: string; description: string | null; college: string | null; department: string | null; creditHours: number | null; semester: string | null }>) =>
+export const updateCourse = (id: string, data: Partial<{ name: string; code: string; description: string | null; college: string | null; department: string | null; creditHours: number | null; semester: string | null; level: string | null }>) =>
   apiFetch<AdminCourse>(`/admin/courses/${id}`, { method: 'PATCH', body: data });
 export const deleteCourse = (id: string) =>
   apiFetch<void>(`/admin/courses/${id}`, { method: 'DELETE' });
@@ -293,3 +296,42 @@ export const enrollPreview = (groupId: string, fileBase64: string) =>
     method: 'POST',
     body: { fileBase64 },
   });
+
+// Colleges & Departments -----------------------------------------------------
+
+export interface College {
+  id: string;
+  name: string;
+  code: string | null;
+  description: string | null;
+  createdAt: string;
+}
+
+export interface Department {
+  id: string;
+  collegeId: string;
+  name: string;
+  code: string | null;
+  description: string | null;
+  college?: College;
+  createdAt: string;
+}
+
+export const fetchColleges = () => apiFetch<College[]>('/admin/colleges');
+export const createCollege = (data: { name: string; code?: string; description?: string }) =>
+  apiFetch<College>('/admin/colleges', { method: 'POST', body: data });
+export const updateCollege = (id: string, data: { name?: string; code?: string; description?: string }) =>
+  apiFetch<College>(`/admin/colleges/${id}`, { method: 'PATCH', body: data });
+export const deleteCollege = (id: string) =>
+  apiFetch(`/admin/colleges/${id}`, { method: 'DELETE' });
+
+export const fetchDepartments = (collegeId?: string) => {
+  const q = collegeId ? `?collegeId=${encodeURIComponent(collegeId)}` : '';
+  return apiFetch<Department[]>(`/admin/departments${q}`);
+};
+export const createDepartment = (data: { collegeId: string; name: string; code?: string; description?: string }) =>
+  apiFetch<Department>('/admin/departments', { method: 'POST', body: data });
+export const updateDepartment = (id: string, data: { name?: string; code?: string; description?: string }) =>
+  apiFetch<Department>(`/admin/departments/${id}`, { method: 'PATCH', body: data });
+export const deleteDepartment = (id: string) =>
+  apiFetch(`/admin/departments/${id}`, { method: 'DELETE' });

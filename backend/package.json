@@ -12,6 +12,7 @@
     "db:migrate": "prisma migrate dev",
     "db:reset": "prisma migrate reset --force",
     "db:seed": "tsx prisma/seed.ts",
+    "db:seed:courses": "tsx prisma/seedCoursesOnly.ts",
     "db:studio": "prisma studio",
     "test": "vitest run",
     "test:watch": "vitest",

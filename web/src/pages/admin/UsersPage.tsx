@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 import Stack from '@mui/material/Stack';
@@ -6,12 +6,13 @@ import TextField from '@mui/material/TextField';
 import MenuItem from '@mui/material/MenuItem';
 import Select from '@mui/material/Select';
 import FormControl from '@mui/material/FormControl';
-import InputLabel from '@mui/material/InputLabel';
 import Alert from '@mui/material/Alert';
 import Button from '@mui/material/Button';
+import AdminTablePanel from '../../components/AdminTablePanel.js';
 import DataTable, { type Column } from '../../components/DataTable.js';
 import EditFormModal from '../../components/EditFormModal.js';
 import { Avatar, Btn, Pill } from '../../components/ui.js';
+import { useDebouncedValue } from '../../hooks/useDebouncedValue.js';
 import { useToast } from '../../hooks/useToast.js';
 import {
   listUsers,
@@ -31,18 +32,19 @@ export default function UsersPage() {
   const [pages, setPages] = useState(1);
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
+  const debouncedSearch = useDebouncedValue(search);
   const [roleFilter, setRoleFilter] = useState<'' | 'ADMIN' | 'TEACHER'>('');
   const [loading, setLoading] = useState(false);
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<AdminUser | null>(null);
   const toast = useToast();
 
-  const load = () => {
+  const load = useCallback(() => {
     setLoading(true);
     listUsers({
       page,
       limit: 25,
-      search: search || undefined,
+      search: debouncedSearch || undefined,
       role: (roleFilter || undefined) as Role | undefined,
     })
       .then((r) => {
@@ -52,9 +54,9 @@ export default function UsersPage() {
       })
       .catch((e) => toast(e instanceof Error ? e.message : ar.loadFailed, 'error'))
       .finally(() => setLoading(false));
-  };
+  }, [page, debouncedSearch, roleFilter, toast]);
 
-  useEffect(load, [page, roleFilter]);
+  useEffect(() => { load(); }, [load]);
 
   const columns: Column<AdminUser>[] = [
     {
@@ -117,34 +119,35 @@ export default function UsersPage() {
         </Box>
         <Btn variant="primary" onClick={() => setCreating(true)}>{ar.users.newUser}</Btn>
       </Box>
-      <Box>
-        <Stack direction="row" spacing={1.5} useFlexGap sx={{ mb: 2, flexWrap: 'wrap' }}>
-          <TextField
-            size="small"
-            placeholder="ابحث بالاسم أو البريد الإلكتروني…"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            onKeyDown={(e) => { if (e.key === 'Enter') { setPage(1); load(); } }}
-            sx={{ minWidth: 260 }}
-          />
-          <FormControl size="small" sx={{ minWidth: 140 }}>
-            <InputLabel>{ar.users.role}</InputLabel>
-            <Select
-              label={ar.users.role}
-              value={roleFilter}
-              onChange={(e) => { setRoleFilter(e.target.value as '' | 'ADMIN' | 'TEACHER'); setPage(1); }}
-            >
-              <MenuItem value="">كل الأدوار</MenuItem>
-              <MenuItem value="ADMIN">{ar.users.roles.ADMIN}</MenuItem>
-              <MenuItem value="TEACHER">{ar.users.roles.TEACHER}</MenuItem>
-            </Select>
-          </FormControl>
-          <Btn variant="secondary" onClick={() => { setPage(1); load(); }}>{ar.search}</Btn>
-          {(search || roleFilter) && (
-            <Button size="small" onClick={() => { setSearch(''); setRoleFilter(''); setPage(1); load(); }}>مسح</Button>
-          )}
-        </Stack>
-
+      <AdminTablePanel
+        filterColumns={{ xs: '1fr', md: '1fr 1fr' }}
+        filters={
+          <>
+            <TextField
+              size="small"
+              placeholder="ابحث بالاسم أو البريد الإلكتروني…"
+              value={search}
+              onChange={(e) => { setSearch(e.target.value); setPage(1); }}
+            />
+            <FormControl size="small">
+              <Select
+                displayEmpty
+                value={roleFilter}
+                onChange={(e) => { setRoleFilter(e.target.value as '' | 'ADMIN' | 'TEACHER'); setPage(1); }}
+              >
+                <MenuItem value="">كل الأدوار</MenuItem>
+                <MenuItem value="ADMIN">{ar.users.roles.ADMIN}</MenuItem>
+                <MenuItem value="TEACHER">{ar.users.roles.TEACHER}</MenuItem>
+              </Select>
+            </FormControl>
+          </>
+        }
+        belowFilters={
+          (search || roleFilter) ? (
+            <Button size="small" onClick={() => { setSearch(''); setRoleFilter(''); setPage(1); }}>مسح</Button>
+          ) : undefined
+        }
+      >
         <DataTable
           columns={columns}
           rows={data}
@@ -156,7 +159,7 @@ export default function UsersPage() {
           onPageChange={setPage}
           emptyMessage="لا يوجد مستخدمون."
         />
-      </Box>
+      </AdminTablePanel>
 
       {creating && (
         <UserFormModal

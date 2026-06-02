@@ -78,12 +78,18 @@ async function main() {
         continue;
       }
     }
+    let college = await prisma.college.findUnique({ where: { name: spec.college } });
+    if (!college) college = await prisma.college.create({ data: { name: spec.college } });
+    
+    let department = await prisma.department.findUnique({ where: { collegeId_name: { collegeId: college.id, name: spec.department } } });
+    if (!department) department = await prisma.department.create({ data: { collegeId: college.id, name: spec.department } });
+
     const created = await prisma.student.create({
       data: {
         universityNumber: spec.universityNumber,
         level: spec.level,
-        department: spec.department,
-        college: spec.college,
+        department: { connect: { id: department.id } },
+        college: { connect: { id: college.id } },
         user: {
           create: {
             email: spec.email,
@@ -116,6 +122,14 @@ async function main() {
       create: { groupId: group.id, studentId: s.id },
     });
   }
+
+  const courseSeed = await seedCoursesFromXlsx(prisma, {
+    collegeName: 'كلية الهندسة',
+    departmentName: 'علوم الحاسوب',
+  });
+  console.log(
+    `📚 Courses from Excel: ${courseSeed.total} rows (${courseSeed.created} new, ${courseSeed.updated} updated) — ${courseSeed.filePath}`,
+  );
 
   console.log('✅ Seed complete.');
   console.log('');
