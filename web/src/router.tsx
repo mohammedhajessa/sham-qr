@@ -10,6 +10,7 @@ import LiveSessionPage from './pages/teacher/LiveSessionPage.js';
 import TeacherGroupsPage from './pages/teacher/GroupsPage.js';
 import SessionHistoryPage from './pages/teacher/SessionHistoryPage.js';
 import SessionDetailPage from './pages/teacher/SessionDetailPage.js';
+import TeacherReportsPage from './pages/teacher/ReportsPage.js';
 import DashboardPage from './pages/admin/DashboardPage.js';
 import UsersPage from './pages/admin/UsersPage.js';
 import StudentsPage from './pages/admin/StudentsPage.js';
@@ -42,6 +43,7 @@ export const router = createBrowserRouter([
       { path: '/teacher/sessions/new', element: <NewSessionPage /> },
       { path: '/teacher/sessions/:id', element: <SessionDetailPage /> },
       { path: '/teacher/sessions/:id/live', element: <LiveSessionPage /> },
+      { path: '/teacher/reports', element: <TeacherReportsPage /> },
       { path: '/teacher/profile', element: <ProfilePage /> },
       { path: '/ultrasonic-test', element: <UltrasonicTest /> },
     ],

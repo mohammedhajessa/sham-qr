@@ -100,7 +100,7 @@ const ar = {
   // Students
   colleges: {
     title: 'الكليات',
-    newCollege: '➕ كلية جديدة',
+    newCollege: '+ كلية جديدة',
     name: 'اسم الكلية',
     code: 'الرمز',
     description: 'الوصف',
@@ -114,7 +114,7 @@ const ar = {
   },
   departments: {
     title: 'الأقسام',
-    newDepartment: '➕ قسم جديد',
+    newDepartment: '+ قسم جديد',
     name: 'اسم القسم',
     code: 'الرمز',
     description: 'الوصف',
@@ -277,6 +277,8 @@ const ar = {
     title: 'مجموعاتي',
     subtitle: 'إدارة مجموعاتك وجلسات الحضور',
     greeting: (name: string) => `مرحباً، ${name}`,
+    exportReport: 'تصدير إحصائيات الحضور',
+    exportingReport: 'جارٍ التصدير…',
     newSession: 'جلسة جديدة',
     sessionHistory: 'سجل الجلسات',
     searchPlaceholder: 'ابحث بمادة أو مجموعة…',
@@ -859,6 +861,8 @@ const en = {
     title: 'My groups',
     subtitle: 'Manage your groups and attendance sessions',
     greeting: (name: string) => `Welcome, ${name}`,
+    exportReport: 'Export attendance statistics',
+    exportingReport: 'Exporting…',
     newSession: 'New session',
     sessionHistory: 'Session history',
     searchPlaceholder: 'Search course or group…',
