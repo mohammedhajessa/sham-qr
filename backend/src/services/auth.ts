@@ -13,6 +13,7 @@ export interface AccessPayload {
 export interface RefreshPayload {
   sub: string;
   tokenVersion?: number;
+  iat?: number;
 }
 
 const BCRYPT_COST = 12;

@@ -28,12 +28,23 @@ export interface Classroom {
   radiusMeters?: number | null;
 }
 
+export interface GroupScheduleSlot {
+  dayOfWeek: string;
+  startTime: string;
+  endTime: string;
+}
+
 export interface TeacherGroup {
   id: string;
   name: string;
   teacherId: string;
+  courseId?: string | null;
+  groupType?: string | null;
+  groupNumber?: string | null;
   createdAt: string;
-  _count: { students: number };
+  course?: { id: string; code: string; name: string } | null;
+  schedules?: GroupScheduleSlot[];
+  _count: { students: number; sessions?: number };
 }
 
 export type SessionState = 'CREATED' | 'ACTIVE' | 'ENDED';
@@ -88,7 +99,7 @@ export interface RejectedAttempt {
   universityNumber: string;
   reason: string;
   code: string;
-  timestamp: string;
+  submittedAt: string;
 }
 
 // Server-Sent-Event payloads
@@ -106,7 +117,7 @@ export interface LiveAttendanceEvent {
 
 export interface LiveRejectedEvent {
   type: 'rejected';
-  rejection: RejectedAttempt;
+  attempt: RejectedAttempt;
 }
 
 export interface LiveEndedEvent {

@@ -3,6 +3,12 @@ import bcrypt from 'bcrypt';
 
 const prisma = new PrismaClient();
 
+interface CourseSeedSummary {
+  total: number;
+  created: number;
+  updated: number;
+}
+
 async function main() {
   console.log('🌱 Seeding database...');
 
@@ -78,12 +84,18 @@ async function main() {
         continue;
       }
     }
+    let college = await prisma.college.findUnique({ where: { name: spec.college } });
+    if (!college) college = await prisma.college.create({ data: { name: spec.college } });
+    
+    let department = await prisma.department.findUnique({ where: { collegeId_name: { collegeId: college.id, name: spec.department } } });
+    if (!department) department = await prisma.department.create({ data: { collegeId: college.id, name: spec.department } });
+
     const created = await prisma.student.create({
       data: {
         universityNumber: spec.universityNumber,
         level: spec.level,
-        department: spec.department,
-        college: spec.college,
+        department: { connect: { id: department.id } },
+        college: { connect: { id: college.id } },
         user: {
           create: {
             email: spec.email,
@@ -117,6 +129,11 @@ async function main() {
     });
   }
 
+  const courseSeed = await seedCourses(prisma);
+  console.log(
+    `📚 Courses seeded: ${courseSeed.total} rows (${courseSeed.created} new, ${courseSeed.updated} updated)`,
+  );
+
   console.log('✅ Seed complete.');
   console.log('');
   console.log('Accounts created (password for all: password123):');
@@ -126,6 +143,100 @@ async function main() {
   console.log('');
   console.log(`Group:     ${group.name} (${group.id})`);
   console.log(`Classroom: ${classroom.name} (${classroom.id})`);
+}
+
+async function seedCourses(db: PrismaClient): Promise<CourseSeedSummary> {
+  const defaultCollegeName = 'Engineering';
+  const defaultDepartmentName = 'Computer Science';
+  const specs = [
+    {
+      code: 'CS301',
+      name: 'Software Engineering',
+      description: 'Lifecycle, requirements, testing, and team delivery.',
+      level: '3',
+      semester: '1',
+      creditHours: 3,
+    },
+    {
+      code: 'CS302',
+      name: 'Database Systems',
+      description: 'Relational modeling, SQL, indexes, and transactions.',
+      level: '3',
+      semester: '1',
+      creditHours: 3,
+    },
+    {
+      code: 'CS210',
+      name: 'Data Structures',
+      description: 'Core linear/non-linear data structures and complexity.',
+      level: '2',
+      semester: '2',
+      creditHours: 3,
+    },
+    {
+      code: 'CS401',
+      name: 'Information Security',
+      description: 'Security fundamentals, auth models, and risk controls.',
+      level: '4',
+      semester: '2',
+      creditHours: 3,
+    },
+    {
+      code: 'IS205',
+      name: 'Systems Analysis and Design',
+      description: 'Business requirements, process modeling, and architecture.',
+      level: '2',
+      semester: '2',
+      creditHours: 3,
+    },
+  ];
+
+  const college = await db.college.upsert({
+    where: { name: defaultCollegeName },
+    update: {},
+    create: { name: defaultCollegeName, code: 'ENG' },
+  });
+  const department = await db.department.upsert({
+    where: { collegeId_name: { collegeId: college.id, name: defaultDepartmentName } },
+    update: {},
+    create: {
+      collegeId: college.id,
+      name: defaultDepartmentName,
+      code: 'CS',
+    },
+  });
+
+  let created = 0;
+  let updated = 0;
+  for (const spec of specs) {
+    const existing = await db.course.findUnique({ where: { code: spec.code } });
+    await db.course.upsert({
+      where: { code: spec.code },
+      update: {
+        name: spec.name,
+        description: spec.description,
+        level: spec.level,
+        semester: spec.semester,
+        creditHours: spec.creditHours,
+        collegeId: college.id,
+        departmentId: department.id,
+      },
+      create: {
+        code: spec.code,
+        name: spec.name,
+        description: spec.description,
+        level: spec.level,
+        semester: spec.semester,
+        creditHours: spec.creditHours,
+        collegeId: college.id,
+        departmentId: department.id,
+      },
+    });
+    if (existing) updated += 1;
+    else created += 1;
+  }
+
+  return { total: specs.length, created, updated };
 }
 
 main()

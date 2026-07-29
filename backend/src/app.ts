@@ -14,6 +14,7 @@ import sessionRoutes from './routes/sessions.js';
 import attendanceRoutes from './routes/attendance.js';
 import studentRoutes from './routes/student.js';
 import teacherRoutes from './routes/teacher.js';
+import adminCollegesRoutes from './routes/adminColleges.js';
 
 export function buildApp() {
   const app = express();
@@ -38,6 +39,7 @@ export function buildApp() {
   app.use('/auth', authRoutes);
   app.use('/admin', auditAdmin, adminStatsRoutes);
   app.use('/admin', auditAdmin, adminRoutes);
+  app.use('/admin', auditAdmin, adminCollegesRoutes);
   app.use('/sessions', sessionRoutes);
   app.use('/attendance', attendanceRoutes);
   app.use('/me', studentRoutes);

@@ -1,7 +1,37 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState, useMemo } from 'react';
+import Box from '@mui/material/Box';
+import Typography from '@mui/material/Typography';
+import Stack from '@mui/material/Stack';
+import TextField from '@mui/material/TextField';
+import MenuItem from '@mui/material/MenuItem';
+import Alert from '@mui/material/Alert';
+import Button from '@mui/material/Button';
+import Chip from '@mui/material/Chip';
+import IconButton from '@mui/material/IconButton';
+import Tabs from '@mui/material/Tabs';
+import Tab from '@mui/material/Tab';
+import FormControl from '@mui/material/FormControl';
+import InputLabel from '@mui/material/InputLabel';
+import Select from '@mui/material/Select';
+import Checkbox from '@mui/material/Checkbox';
+import FormControlLabel from '@mui/material/FormControlLabel';
+import Paper from '@mui/material/Paper';
+import Table from '@mui/material/Table';
+import TableHead from '@mui/material/TableHead';
+import TableBody from '@mui/material/TableBody';
+import TableRow from '@mui/material/TableRow';
+import TableCell from '@mui/material/TableCell';
+import { CloseRounded, UploadFileRounded } from '@mui/icons-material';
+import Dialog from '@mui/material/Dialog';
+import DialogTitle from '@mui/material/DialogTitle';
+import DialogContent from '@mui/material/DialogContent';
+import DialogActions from '@mui/material/DialogActions';
+import AdminTablePanel from '../../components/AdminTablePanel.js';
 import DataTable, { type Column } from '../../components/DataTable.js';
 import Modal from '../../components/Modal.js';
-import { Btn, Spinner } from '../../components/ui.js';
+import EditFormModal from '../../components/EditFormModal.js';
+import { Btn, Pill, Spinner } from '../../components/ui.js';
+import { useDebouncedValue } from '../../hooks/useDebouncedValue.js';
 import { useToast } from '../../hooks/useToast.js';
 import {
   listGroups,
@@ -10,6 +40,7 @@ import {
   listGroupStudents,
   addGroupStudents,
   removeGroupStudent,
+  switchGroupStudentsBulk,
   enrollPreview,
   listStudents,
   getStudentMeta,
@@ -28,6 +59,8 @@ import {
 } from '../../lib/api/admin.js';
 import { fileToBase64 } from '../../lib/api/import.js';
 import ar from '../../lib/ar.js';
+import { formatDate } from '../../lib/formatDate.js';
+import { appConfirm } from '../../lib/appDialog.js';
 
 const PAGE_SIZE = 20;
 
@@ -39,14 +72,13 @@ export default function GroupsPage() {
   const [editing, setEditing]   = useState<AdminGroup | null>(null);
   const [detail, setDetail]     = useState<AdminGroup | null>(null);
 
-  // Filters
   const [courses,      setCourses]      = useState<AdminCourse[]>([]);
   const [teachers,     setTeachers]     = useState<AdminUser[]>([]);
   const [filterCourse, setFilterCourse] = useState('');
   const [filterTeacher,setFilterTeacher]= useState('');
   const [filterType,   setFilterType]   = useState('');
   const [filterSearch, setFilterSearch] = useState('');
-  const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const debouncedSearch = useDebouncedValue(filterSearch);
 
   const toast = useToast();
 
@@ -57,27 +89,21 @@ export default function GroupsPage() {
       courseId:  filterCourse  || undefined,
       teacherId: filterTeacher || undefined,
       groupType: (filterType as 'theoretical' | 'practical') || undefined,
-      search:    filterSearch  || undefined,
+      search:    debouncedSearch || undefined,
     })
       .then(setPaged)
       .catch((e) => toast(e instanceof Error ? e.message : ar.loadFailed, 'error'))
       .finally(() => setLoading(false));
   };
 
-  // Load filter options once
   useEffect(() => {
     listCourses().then(setCourses).catch(() => {});
     listUsers({ role: 'TEACHER', limit: 200 }).then((r) => setTeachers(r.data)).catch(() => {});
   }, []);
 
-  // Reload when filters or page change (search is debounced)
-  useEffect(() => { load(page); }, [filterCourse, filterTeacher, filterType, page]);
+  useEffect(() => { load(page); }, [filterCourse, filterTeacher, filterType, page, debouncedSearch]);
 
-  const onSearchChange = (v: string) => {
-    setFilterSearch(v);
-    if (searchTimer.current) clearTimeout(searchTimer.current);
-    searchTimer.current = setTimeout(() => { setPage(1); load(1); }, 300);
-  };
+  useEffect(() => { setPage(1); }, [debouncedSearch]);
 
   const rows = paged?.data ?? [];
   const total = paged?.total ?? 0;
@@ -87,88 +113,100 @@ export default function GroupsPage() {
       key: 'name',
       header: ar.groups.courseGroup,
       render: (g) => (
-        <div>
+        <Box>
           {g.course && (
-            <span style={{ fontFamily: 'var(--sa-font-mono)', fontSize: 11, fontWeight: 700,
-              background: 'var(--sa-surface-2, #f1f5f9)', padding: '1px 6px', borderRadius: 4,
-              marginBottom: 2, display: 'inline-block' }}>
-              {g.course.code}
-            </span>
+            <Chip label={g.course.code} size="small" variant="outlined"
+              sx={{ fontFamily: "'IBM Plex Mono', monospace", fontSize: 11, fontWeight: 700, mb: 0.5 }} />
           )}
-          <div style={{ fontWeight: 600 }}>{g.name}</div>
-        </div>
+          <Typography variant="body2" sx={{ fontWeight: 600 }}>{g.name}</Typography>
+        </Box>
       ),
     },
     {
       key: 'schedule',
       header: ar.groups.schedule,
       render: (g) => g.schedules && g.schedules.length > 0
-        ? <span style={{ fontSize: 12, color: 'var(--sa-fg-2)' }}>
+        ? <Typography variant="caption" color="text.secondary">
             {g.schedules.map((s) => `${s.dayOfWeek} ${s.startTime}`).join(', ')}
-          </span>
-        : <span className="td-muted">—</span>,
+          </Typography>
+        : <Typography color="text.disabled">—</Typography>,
     },
     { key: 'teacher', header: ar.groups.teacher, render: (g) => g.teacher?.fullName ?? '—' },
     {
       key: 'students',
       header: ar.groups.students,
       render: (g) => (
-        <span>
+        <Typography variant="body2">
           {g._count.students}
-          {g.maxStudents != null && <span style={{ color: 'var(--sa-fg-2)', fontSize: 12 }}> / {g.maxStudents}</span>}
-        </span>
+          {g.maxStudents != null && <Typography component="span" variant="caption" color="text.secondary"> / {g.maxStudents}</Typography>}
+        </Typography>
       ),
     },
-    { key: 'created', header: ar.created, render: (g) => new Date(g.createdAt).toLocaleDateString('ar-SY') },
+    { key: 'created', header: ar.created, render: (g) => formatDate(g.createdAt) },
     {
       key: 'actions',
       header: '',
       align: 'right',
       render: (g) => (
-        <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
-          <button className="td-link" onClick={() => setDetail(g)}>{ar.view}</button>
-          <button className="td-link" onClick={() => setEditing(g)}>{ar.edit}</button>
-        </div>
+        <Stack direction="row" spacing={0.5} sx={{ justifyContent: 'flex-end' }}>
+          <Button size="small" onClick={() => setDetail(g)}>{ar.view}</Button>
+          <Button size="small" onClick={() => setEditing(g)}>{ar.edit}</Button>
+        </Stack>
       ),
     },
   ];
 
   return (
     <>
-      <div className="shell-header">
-        <div><div className="shell-subtitle">{ar.management}</div><h1>{ar.groups.title}</h1></div>
+      <Box sx={{ mb: 3, display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 2 }}>
+        <Box>
+          <Typography variant="overline" color="text.secondary">{ar.management}</Typography>
+          <Typography variant="h1">{ar.groups.title}</Typography>
+        </Box>
         <Btn variant="primary" onClick={() => setCreating(true)}>{ar.groups.newGroup}</Btn>
-      </div>
-      <div className="shell-body">
-        {/* Filter toolbar */}
-        <div className="filter-bar">
-          <input className="form-input" placeholder={ar.groups.searchPlaceholder} value={filterSearch} onChange={(e) => onSearchChange(e.target.value)} />
-          <select className="form-input" value={filterCourse} onChange={(e) => { setFilterCourse(e.target.value); setPage(1); }}>
-            <option value="">{ar.groups.allCourses}</option>
-            {courses.map((c) => <option key={c.id} value={c.id}>{c.code} — {c.name}</option>)}
-          </select>
-          <select className="form-input" value={filterTeacher} onChange={(e) => { setFilterTeacher(e.target.value); setPage(1); }}>
-            <option value="">{ar.groups.allTeachers}</option>
-            {teachers.map((t) => <option key={t.id} value={t.id}>{t.fullName}</option>)}
-          </select>
-          <select className="form-input" value={filterType} onChange={(e) => { setFilterType(e.target.value); setPage(1); }}>
-            <option value="">{ar.groups.allTypes}</option>
-            <option value="theoretical">{ar.groups.types.theoretical}</option>
-            <option value="practical">{ar.groups.types.practical}</option>
-          </select>
-        </div>
-        {(filterCourse || filterTeacher || filterType || filterSearch) && (
-          <div className="filter-bar-actions">
-            {(filterCourse || filterTeacher || filterType) && (
-              <>
-                {filterCourse && <span className="filter-badge">{courses.find((c) => c.id === filterCourse)?.code ?? filterCourse}<button className="filter-badge-remove" onClick={() => { setFilterCourse(''); setPage(1); }}>×</button></span>}
-                {filterTeacher && <span className="filter-badge">{teachers.find((t) => t.id === filterTeacher)?.fullName ?? filterTeacher}<button className="filter-badge-remove" onClick={() => { setFilterTeacher(''); setPage(1); }}>×</button></span>}
-                {filterType && <span className="filter-badge">{ar.groups.types[filterType as keyof typeof ar.groups.types] ?? filterType}<button className="filter-badge-remove" onClick={() => { setFilterType(''); setPage(1); }}>×</button></span>}
-              </>
-            )}
-            <button className="filter-clear-btn" onClick={() => { setFilterCourse(''); setFilterTeacher(''); setFilterType(''); setFilterSearch(''); setPage(1); }}>{ar.clearFilters ?? 'مسح الكل'}</button>
-          </div>
-        )}
+      </Box>
+      <AdminTablePanel
+        filterColumns={{ xs: '1fr', md: 'repeat(4, minmax(0, 1fr))' }}
+        filters={
+          <>
+            <TextField
+              size="small"
+              placeholder={ar.groups.searchPlaceholder}
+              value={filterSearch}
+              onChange={(e) => { setFilterSearch(e.target.value); setPage(1); }}
+            />
+            <FormControl size="small">
+              <Select displayEmpty value={filterCourse} onChange={(e) => { setFilterCourse(e.target.value); setPage(1); }}>
+                <MenuItem value="">{ar.groups.allCourses}</MenuItem>
+                {courses.map((c) => <MenuItem key={c.id} value={c.id}>{c.code} — {c.name}</MenuItem>)}
+              </Select>
+            </FormControl>
+            <FormControl size="small">
+              <Select displayEmpty value={filterTeacher} onChange={(e) => { setFilterTeacher(e.target.value); setPage(1); }}>
+                <MenuItem value="">{ar.groups.allTeachers}</MenuItem>
+                {teachers.map((t) => <MenuItem key={t.id} value={t.id}>{t.fullName}</MenuItem>)}
+              </Select>
+            </FormControl>
+            <FormControl size="small">
+              <Select displayEmpty value={filterType} onChange={(e) => { setFilterType(e.target.value); setPage(1); }}>
+                <MenuItem value="">{ar.groups.allTypes}</MenuItem>
+                <MenuItem value="theoretical">{ar.groups.types.theoretical}</MenuItem>
+                <MenuItem value="practical">{ar.groups.types.practical}</MenuItem>
+              </Select>
+            </FormControl>
+          </>
+        }
+        belowFilters={
+          (filterCourse || filterTeacher || filterType || filterSearch) ? (
+            <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap', alignItems: 'center' }}>
+              {filterCourse && <Chip label={courses.find((c) => c.id === filterCourse)?.code ?? filterCourse} size="small" onDelete={() => { setFilterCourse(''); setPage(1); }} />}
+              {filterTeacher && <Chip label={teachers.find((t) => t.id === filterTeacher)?.fullName ?? filterTeacher} size="small" onDelete={() => { setFilterTeacher(''); setPage(1); }} />}
+              {filterType && <Chip label={ar.groups.types[filterType as keyof typeof ar.groups.types] ?? filterType} size="small" onDelete={() => { setFilterType(''); setPage(1); }} />}
+              <Button size="small" onClick={() => { setFilterCourse(''); setFilterTeacher(''); setFilterType(''); setFilterSearch(''); setPage(1); }}>مسح الكل</Button>
+            </Stack>
+          ) : undefined
+        }
+      >
         <DataTable
           columns={columns}
           rows={rows}
@@ -180,7 +218,7 @@ export default function GroupsPage() {
           total={total}
           onPageChange={(p) => setPage(p)}
         />
-      </div>
+      </AdminTablePanel>
       {creating && (
         <GroupFormModal onClose={() => setCreating(false)} onSaved={() => { setCreating(false); toast(ar.groupCreated, 'success'); load(); }} />
       )}
@@ -301,100 +339,69 @@ function GroupFormModal({
   const isLegacy = !!group && !group.courseId;
 
   return (
-    <Modal
-      open
+    <EditFormModal
       onClose={onClose}
+      onSubmit={submit}
+      saving={saving}
       title={group ? ar.groups.editTitle : ar.groups.newTitle}
       width={560}
-      footer={
-        <>
-          <Btn variant="secondary" onClick={onClose}>{ar.cancel}</Btn>
-          <Btn variant="primary" onClick={submit} disabled={saving}>{saving ? ar.saving : ar.save}</Btn>
-        </>
-      }
     >
-      <div className="form-field">
-        <label className="form-label">{ar.groups.course} <span style={{ color: 'var(--sa-danger)' }}>*</span></label>
-        {isLegacy ? (
-          <div>
-            <input className="form-input" value={name} onChange={(e) => setName(e.target.value)} placeholder={ar.legacyGroupName} />
-            <div style={{ fontSize: 11, color: 'var(--sa-fg-3, #94a3b8)', marginTop: 3 }}>{ar.groups.legacy}</div>
-          </div>
-        ) : (
-          <select className="form-input" value={courseId} onChange={(e) => setCourseId(e.target.value)}>
-            <option value="">{ar.groups.selectCourse}</option>
-            {courses.map((c) => <option key={c.id} value={c.id}>{c.code} — {c.name}</option>)}
-          </select>
-        )}
-      </div>
-      <div className="form-field">
-        <label className="form-label">{ar.groups.teacher} <span style={{ color: 'var(--sa-danger)' }}>*</span></label>
-        <select className="form-input" value={teacherId} onChange={(e) => setTeacherId(e.target.value)}>
-          <option value="">{ar.select}</option>
-          {teachers.map((t) => <option key={t.id} value={t.id}>{t.fullName} ({t.email})</option>)}
-        </select>
-      </div>
-      <div className="form-grid form-grid-3">
-        <div className="form-field" style={{ margin: 0 }}>
-          <label className="form-label">{ar.groups.type} <span style={{ color: 'var(--sa-danger)' }}>*</span></label>
-          <select className="form-input" value={groupType} onChange={(e) => setGroupType(e.target.value)}>
-            <option value="">{ar.groups.selectType}</option>
-            <option value="theoretical">{ar.groups.types.theoretical}</option>
-            <option value="practical">{ar.groups.types.practical}</option>
-          </select>
-        </div>
-        <div className="form-field" style={{ margin: 0 }}>
-          <label className="form-label">{ar.groups.sectionNo}</label>
-          <input className="form-input" placeholder="1, 2, 3…" value={groupNumber} onChange={(e) => setGroupNumber(e.target.value)} />
-        </div>
-        <div className="form-field" style={{ margin: 0 }}>
-          <label className="form-label">{ar.groups.maxStudents}</label>
-          <input className="form-input" type="number" min={1} placeholder="∞" value={maxStudents} onChange={(e) => setMaxStudents(e.target.value)} />
-        </div>
-      </div>
+      {isLegacy ? (
+        <Box>
+          <TextField fullWidth size="small" label={ar.legacyGroupName} value={name} onChange={(e) => setName(e.target.value)} />
+          <Typography variant="caption" color="text.secondary" sx={{ mt: 0.5, display: 'block' }}>{ar.groups.legacy}</Typography>
+        </Box>
+      ) : (
+        <TextField fullWidth size="small" select label={`${ar.groups.course} *`} value={courseId} onChange={(e) => setCourseId(e.target.value)}>
+          <MenuItem value="">{ar.groups.selectCourse}</MenuItem>
+          {courses.map((c) => <MenuItem key={c.id} value={c.id}>{c.code} — {c.name}</MenuItem>)}
+        </TextField>
+      )}
+      <TextField fullWidth size="small" select label={`${ar.groups.teacher} *`} value={teacherId} onChange={(e) => setTeacherId(e.target.value)}>
+        <MenuItem value="">{ar.select}</MenuItem>
+        {teachers.map((t) => <MenuItem key={t.id} value={t.id}>{t.fullName} ({t.email})</MenuItem>)}
+      </TextField>
+      <Stack direction="row" spacing={1.5}>
+        <TextField fullWidth size="small" select label={`${ar.groups.type} *`} value={groupType} onChange={(e) => setGroupType(e.target.value)}>
+          <MenuItem value="">{ar.groups.selectType}</MenuItem>
+          <MenuItem value="theoretical">{ar.groups.types.theoretical}</MenuItem>
+          <MenuItem value="practical">{ar.groups.types.practical}</MenuItem>
+        </TextField>
+        <TextField size="small" label={ar.groups.sectionNo} placeholder="1, 2, 3…" value={groupNumber} onChange={(e) => setGroupNumber(e.target.value)} sx={{ minWidth: 100 }} />
+        <TextField size="small" type="number" label={ar.groups.maxStudents} placeholder="∞" value={maxStudents} onChange={(e) => setMaxStudents(e.target.value)}
+          slotProps={{ htmlInput: { min: 1 } }} sx={{ minWidth: 100 }} />
+      </Stack>
 
-      {/* Schedule editor */}
-      <div style={{ marginTop: 16 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-          <span style={{ fontSize: 13, fontWeight: 600 }}>{ar.groups.schedule_title}</span>
-          <button type="button" onClick={addSlot}
-            style={{ fontSize: 12, color: 'var(--sa-primary)', background: 'none', border: 'none', cursor: 'pointer', fontWeight: 600 }}>
-            {ar.groups.addSlot}
-          </button>
-        </div>
+      <Box sx={{ mt: 2 }}>
+        <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center', mb: 1 }}>
+          <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>{ar.groups.schedule_title}</Typography>
+          <Button size="small" onClick={addSlot}>{ar.groups.addSlot}</Button>
+        </Stack>
         {schedules.length === 0 && (
-          <div style={{ fontSize: 12, color: 'var(--sa-fg-3, #94a3b8)', padding: '8px 0' }}>{ar.groups.noSlots}</div>
+          <Typography variant="body2" color="text.secondary" sx={{ py: 1 }}>{ar.groups.noSlots}</Typography>
         )}
         {schedules.map((s) => (
-          <div key={s.key} className="schedule-slot" style={{ display: 'grid', gridTemplateColumns: '100px 1fr 1fr auto', gap: 8, marginBottom: 8, alignItems: 'center' }}>
-            <select className="form-input" style={{ padding: '6px 8px', fontSize: 13 }} value={s.dayOfWeek}
-              onChange={(e) => updateSlot(s.key, 'dayOfWeek', e.target.value)}>
-              {DAYS.map((d) => <option key={d} value={d}>{ar.days[d as keyof typeof ar.days]}</option>)}
-            </select>
-            <input className="form-input" type="time" style={{ padding: '6px 8px', fontSize: 13 }} value={s.startTime}
-              onChange={(e) => updateSlot(s.key, 'startTime', e.target.value)} />
-            <input className="form-input" type="time" style={{ padding: '6px 8px', fontSize: 13 }} value={s.endTime}
-              onChange={(e) => updateSlot(s.key, 'endTime', e.target.value)} />
-            <button type="button" onClick={() => removeSlot(s.key)}
-              style={{ background: 'none', border: 'none', color: 'var(--sa-danger)', cursor: 'pointer', fontSize: 16, lineHeight: 1 }}>
-              ×
-            </button>
-          </div>
+          <Stack key={s.key} direction="row" spacing={1} sx={{ mb: 1, alignItems: 'center' }}>
+            <TextField size="small" select value={s.dayOfWeek} onChange={(e) => updateSlot(s.key, 'dayOfWeek', e.target.value)} sx={{ minWidth: 100 }}>
+              {DAYS.map((d) => <MenuItem key={d} value={d}>{ar.days[d as keyof typeof ar.days]}</MenuItem>)}
+            </TextField>
+            <TextField size="small" type="time" value={s.startTime} onChange={(e) => updateSlot(s.key, 'startTime', e.target.value)} sx={{ minWidth: 100 }} />
+            <TextField size="small" type="time" value={s.endTime} onChange={(e) => updateSlot(s.key, 'endTime', e.target.value)} sx={{ minWidth: 100 }} />
+            <IconButton size="small" color="error" onClick={() => removeSlot(s.key)}>
+              <CloseRounded sx={{ fontSize: 18 }} />
+            </IconButton>
+          </Stack>
         ))}
-      </div>
+      </Box>
 
-      {err && <p className="form-error">{err}</p>}
-    </Modal>
+      {err && <Alert severity="error">{err}</Alert>}
+    </EditFormModal>
   );
 }
 
-// ---------------------------------------------------------------------------
-// Group detail modal — enrolled list + link-students panel
-// ---------------------------------------------------------------------------
-
 function GroupDetailModal({ group, onClose }: { group: AdminGroup; onClose: () => void }) {
   const [enrolled, setEnrolled] = useState<GroupStudent[]>([]);
-  const [tab, setTab] = useState<'enrolled' | 'link' | 'import'>('enrolled');
+  const [tab, setTab] = useState(0);
   const toast = useToast();
 
   const loadEnrolled = () => {
@@ -403,7 +410,7 @@ function GroupDetailModal({ group, onClose }: { group: AdminGroup; onClose: () =
   useEffect(loadEnrolled, [group.id]);
 
   const remove = async (sid: string) => {
-    if (!confirm(ar.groups.removeConfirm)) return;
+    if (!(await appConfirm(ar.groups.removeConfirm))) return;
     try {
       await removeGroupStudent(group.id, sid);
       toast(ar.studentRemoved, 'success');
@@ -417,65 +424,183 @@ function GroupDetailModal({ group, onClose }: { group: AdminGroup; onClose: () =
     ? ` · ${enrolled.length} / ${group.maxStudents} السعة`
     : ` · ${ar.groups.enrolled(enrolled.length)}`;
 
-  const TABS = [
-    { key: 'enrolled' as const, label: ar.groups.tabs.enrolled(enrolled.length) },
-    { key: 'link'     as const, label: ar.linkStudents },
-    { key: 'import'   as const, label: ar.importFromFile },
-  ];
-
   return (
     <Modal open onClose={onClose} title={group.name} width={640}
       footer={<Btn variant="secondary" onClick={onClose}>{ar.close}</Btn>}>
-      <p style={{ margin: '0 0 12px', color: 'var(--sa-fg-2)', fontSize: 13 }}>
-        {ar.groups.teacher}: <b>{group.teacher?.fullName}</b>{capacityInfo}
-      </p>
-      <div style={{ display: 'flex', gap: 4, marginBottom: 14, borderBottom: '1px solid var(--sa-border)' }}>
-        {TABS.map(({ key, label }) => (
-          <button key={key} onClick={() => setTab(key)} style={{
-            padding: '6px 16px', border: 'none', background: 'transparent', cursor: 'pointer', fontSize: 13,
-            fontWeight: tab === key ? 700 : 400,
-            color: tab === key ? 'var(--sa-primary)' : 'var(--sa-fg-2)',
-            borderBottom: tab === key ? '2px solid var(--sa-primary)' : '2px solid transparent',
-            marginBottom: -1, whiteSpace: 'nowrap',
-          }}>{label}</button>
-        ))}
-      </div>
-      {tab === 'enrolled' && <EnrolledList enrolled={enrolled} onRemove={remove} />}
-      {tab === 'link' && (
+      <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
+        {ar.groups.teacher}: <strong>{group.teacher?.fullName}</strong>{capacityInfo}
+      </Typography>
+      <Tabs value={tab} onChange={(_, v) => setTab(v)} sx={{ borderBottom: 1, borderColor: 'divider', mb: 2 }}>
+        <Tab label={ar.groups.tabs.enrolled(enrolled.length)} />
+        <Tab label={ar.linkStudents} />
+        <Tab label={ar.importFromFile} />
+      </Tabs>
+      {tab === 0 && <EnrolledList group={group} enrolled={enrolled} onRemove={remove} onReload={loadEnrolled} />}
+      {tab === 1 && (
         <LinkStudentsPanel
           groupId={group.id}
           maxStudents={group.maxStudents}
           currentCount={enrolled.length}
           enrolledIds={new Set(enrolled.map((s) => s.id))}
-          onLinked={() => { loadEnrolled(); setTab('enrolled'); }}
+          onLinked={() => { loadEnrolled(); setTab(0); }}
         />
       )}
-      {tab === 'import' && (
-        <ImportRosterPanel groupId={group.id} onEnrolled={() => { loadEnrolled(); setTab('enrolled'); }} />
+      {tab === 2 && (
+        <ImportRosterPanel groupId={group.id} onEnrolled={() => { loadEnrolled(); setTab(0); }} />
       )}
     </Modal>
   );
 }
 
-function EnrolledList({ enrolled, onRemove }: { enrolled: GroupStudent[]; onRemove: (id: string) => void }) {
+function EnrolledList({ group, enrolled, onRemove, onReload }: { group: AdminGroup; enrolled: GroupStudent[]; onRemove: (id: string) => void; onReload: () => void }) {
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [switchingStudents, setSwitchingStudents] = useState<GroupStudent[] | null>(null);
+
+  const toggleAll = (checked: boolean) => {
+    if (checked) setSelectedIds(new Set(enrolled.map(s => s.id)));
+    else setSelectedIds(new Set());
+  };
+
+  const toggleOne = (id: string, checked: boolean) => {
+    const next = new Set(selectedIds);
+    if (checked) next.add(id);
+    else next.delete(id);
+    setSelectedIds(next);
+  };
+
   if (enrolled.length === 0) {
-    return <p style={{ color: 'var(--sa-fg-2)', fontSize: 13 }}>{ar.noStudentsEnrolled}</p>;
+    return <Typography color="text.secondary" variant="body2">{ar.noStudentsEnrolled}</Typography>;
   }
+  
   return (
-    <div style={{ maxHeight: 340, overflowY: 'auto' }}>
-      {enrolled.map((s) => (
-        <div key={s.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-          padding: '8px 0', borderBottom: '1px solid var(--sa-border)' }}>
-          <div>
-            <div style={{ fontSize: 13, fontWeight: 500 }}>{s.fullName}</div>
-            <div style={{ fontSize: 11, color: 'var(--sa-fg-2)', fontFamily: 'var(--sa-font-mono)' }}>
-              {s.universityNumber}{s.department && ` · ${s.department}`}{s.level && ` · سنة ${s.level}`}
-            </div>
-          </div>
-          <button className="td-link" style={{ color: 'var(--sa-danger)', flexShrink: 0 }} onClick={() => onRemove(s.id)}>{ar.remove}</button>
-        </div>
-      ))}
-    </div>
+    <>
+      <Box sx={{ mb: 1, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <FormControlLabel
+          control={<Checkbox size="small" checked={selectedIds.size === enrolled.length && enrolled.length > 0} indeterminate={selectedIds.size > 0 && selectedIds.size < enrolled.length} onChange={(e) => toggleAll(e.target.checked)} />}
+          label={`تحديد الكل (${selectedIds.size})`}
+        />
+        {selectedIds.size > 0 && (
+          <Button size="small" variant="contained" onClick={() => setSwitchingStudents(enrolled.filter(s => selectedIds.has(s.id)))}>
+            نقل المحدد ({selectedIds.size})
+          </Button>
+        )}
+      </Box>
+      <Box sx={{ maxHeight: 340, overflowY: 'auto' }}>
+        {enrolled.map((s) => (
+          <Stack key={s.id} direction="row"
+            sx={{ alignItems: 'center', justifyContent: 'space-between', py: 1, borderBottom: 1, borderColor: 'divider' }}>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+              <Checkbox size="small" checked={selectedIds.has(s.id)} onChange={(e) => toggleOne(s.id, e.target.checked)} />
+              <Box>
+                <Typography variant="body2" sx={{ fontWeight: 500 }}>{s.fullName}</Typography>
+                <Typography variant="caption" color="text.secondary" sx={{ fontFamily: "'IBM Plex Mono', monospace" }}>
+                  {s.universityNumber}{s.department && ` · ${s.department}`}{s.level && ` · سنة ${s.level}`}
+                </Typography>
+              </Box>
+            </Box>
+            <Box>
+              <Button size="small" onClick={() => setSwitchingStudents([s])}>نقل</Button>
+              <Button size="small" color="error" onClick={() => onRemove(s.id)}>{ar.remove}</Button>
+            </Box>
+          </Stack>
+        ))}
+      </Box>
+      {switchingStudents && (
+        <SwitchGroupDialog
+          currentGroup={group}
+          students={switchingStudents}
+          onClose={() => setSwitchingStudents(null)}
+          onSuccess={() => { setSwitchingStudents(null); setSelectedIds(new Set()); onReload(); }}
+        />
+      )}
+    </>
+  );
+}
+
+function SwitchGroupDialog({ currentGroup, students, onClose, onSuccess }: { currentGroup: AdminGroup; students: GroupStudent[]; onClose: () => void; onSuccess: () => void }) {
+  const [groups, setGroups] = useState<AdminGroup[]>([]);
+  const [targetId, setTargetId] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [search, setSearch] = useState('');
+  const toast = useToast();
+
+  useEffect(() => {
+    // Only fetch groups of the same course and same type
+    listGroups({ courseId: currentGroup.courseId ?? undefined, groupType: currentGroup.groupType ?? undefined, limit: 100 })
+      .then((res) => setGroups(res.data.filter(g => g.id !== currentGroup.id)))
+      .catch(() => {});
+  }, [currentGroup.courseId, currentGroup.groupType, currentGroup.id]);
+
+  const filteredGroups = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return groups.filter(g => 
+      !q || 
+      g.name?.toLowerCase().includes(q) || 
+      g.teacher?.fullName?.toLowerCase().includes(q)
+    );
+  }, [groups, search]);
+
+  const targetGroup = groups.find(g => g.id === targetId);
+  // Optional chaining fallback to 0 for _count.students in case it's somehow missing, but listGroups includes it.
+  const targetCurrentCount = targetGroup?._count?.students ?? 0;
+  const isOverCapacity = targetGroup && targetGroup.maxStudents !== null && (targetCurrentCount + students.length > targetGroup.maxStudents);
+
+  const submit = async () => {
+    if (!targetId || isOverCapacity) return;
+    setBusy(true);
+    try {
+      await switchGroupStudentsBulk(currentGroup.id, students.map(s => s.id), targetId);
+      toast(`تم نقل ${students.length} طالب بنجاح`, 'success');
+      onSuccess();
+    } catch (e) {
+      toast(e instanceof Error ? e.message : 'فشل النقل', 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Dialog open onClose={onClose} maxWidth="xs" fullWidth>
+      <DialogTitle>نقل {students.length > 1 ? 'الطلاب' : 'الطالب'}</DialogTitle>
+      <DialogContent dividers>
+        <Typography variant="body2" sx={{ mb: 2 }}>
+          نقل <strong>{students.length}</strong> طالب من المجموعة <strong>{currentGroup.name}</strong> إلى:
+        </Typography>
+        
+        <TextField 
+          fullWidth 
+          size="small" 
+          placeholder="بحث في المجموعات..." 
+          value={search} 
+          onChange={(e) => setSearch(e.target.value)} 
+          sx={{ mb: 2 }} 
+        />
+
+        <FormControl fullWidth size="small" error={!!isOverCapacity}>
+          <InputLabel>المجموعة الوجهة</InputLabel>
+          <Select value={targetId} label="المجموعة الوجهة" onChange={(e) => setTargetId(e.target.value)}>
+            {filteredGroups.length === 0 && <MenuItem disabled value="">لا توجد مجموعات مطابقة</MenuItem>}
+            {filteredGroups.map((g) => {
+              const capStr = g.maxStudents ? ` (${g._count?.students ?? 0}/${g.maxStudents})` : ` (${g._count?.students ?? 0})`;
+              return (
+                <MenuItem key={g.id} value={g.id}>
+                  {g.name} - {g.teacher?.fullName} {capStr}
+                </MenuItem>
+              );
+            })}
+          </Select>
+          {isOverCapacity && (
+            <Typography variant="caption" color="error" sx={{ mt: 0.5, ml: 1.5 }}>
+              السعة لا تكفي (المتاح: {targetGroup!.maxStudents! - targetCurrentCount} مقعد)
+            </Typography>
+          )}
+        </FormControl>
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={onClose} color="inherit">{ar.cancel}</Button>
+        <Button onClick={submit} variant="contained" disabled={busy || !targetId || isOverCapacity}>{busy ? 'جارٍ...' : 'نقل'}</Button>
+      </DialogActions>
+    </Dialog>
   );
 }
 
@@ -549,108 +674,114 @@ function LinkStudentsPanel({
   const filterActive = !!(college || department || level || search.trim());
 
   return (
-    <div>
+    <Box>
       {remaining != null && (
-        <div style={{ fontSize: 12, marginBottom: 10, padding: '6px 10px', borderRadius: 6,
-          background: remaining <= 0 ? 'var(--sa-danger-soft, #fee2e2)' : 'var(--sa-surface-2)',
-          color: remaining <= 0 ? 'var(--sa-danger)' : 'var(--sa-fg-2)' }}>
+        <Alert severity={remaining <= 0 ? 'error' : 'info'} sx={{ mb: 1.5 }}>
           {remaining <= 0
             ? ar.groups.full
             : `${remaining} مقعد متبقٍّ (السعة: ${maxStudents})`}
-        </div>
+        </Alert>
       )}
-      <div className="form-grid form-grid-3" style={{ marginBottom: 8 }}>
-        <select className="form-input" value={college} onChange={(e) => { setCollege(e.target.value); setDept(''); }}>
-          <option value="">{ar.students.allColleges}</option>
-          {meta.colleges.map((c) => <option key={c} value={c}>{c}</option>)}
-        </select>
-        <select className="form-input" value={department} onChange={(e) => setDept(e.target.value)}>
-          <option value="">{ar.students.allDepts}</option>
-          {meta.departments.map((d) => <option key={d} value={d}>{d}</option>)}
-        </select>
-        <select className="form-input" value={level} onChange={(e) => setLevel(e.target.value)}>
-          <option value="">{ar.students.allYears}</option>
-          {meta.levels.map((l) => <option key={l} value={l}>{ar.students.year(l)}</option>)}
-        </select>
-      </div>
-      <div style={{ marginBottom: 12 }}>
-        <input className="form-input" placeholder="ابحث بالاسم أو الرقم الجامعي أو البريد…" value={search} onChange={(e) => setSearch(e.target.value)} />
-      </div>
+      <Stack direction="row" spacing={1.5} useFlexGap sx={{ mb: 1, flexWrap: 'wrap' }}>
+        <FormControl size="small" sx={{ minWidth: 120 }}>
+          <InputLabel>{ar.students.college}</InputLabel>
+          <Select label={ar.students.college} value={college} onChange={(e) => { setCollege(e.target.value); setDept(''); }}>
+            <MenuItem value="">{ar.students.allColleges}</MenuItem>
+            {meta.colleges.map((c) => <MenuItem key={c} value={c}>{c}</MenuItem>)}
+          </Select>
+        </FormControl>
+        <FormControl size="small" sx={{ minWidth: 120 }}>
+          <InputLabel>{ar.students.department}</InputLabel>
+          <Select label={ar.students.department} value={department} onChange={(e) => setDept(e.target.value)}>
+            <MenuItem value="">{ar.students.allDepts}</MenuItem>
+            {meta.departments.map((d) => <MenuItem key={d} value={d}>{d}</MenuItem>)}
+          </Select>
+        </FormControl>
+        <FormControl size="small" sx={{ minWidth: 100 }}>
+          <InputLabel>{ar.students.level}</InputLabel>
+          <Select label={ar.students.level} value={level} onChange={(e) => setLevel(e.target.value)}>
+            <MenuItem value="">{ar.students.allYears}</MenuItem>
+            {meta.levels.map((l) => <MenuItem key={l} value={l}>{ar.students.year(l)}</MenuItem>)}
+          </Select>
+        </FormControl>
+      </Stack>
+      <TextField fullWidth size="small" placeholder="ابحث بالاسم أو الرقم الجامعي أو البريد…" value={search} onChange={(e) => setSearch(e.target.value)} sx={{ mb: 1.5 }} />
       {!filterActive && (
-        <div style={{ textAlign: 'center', padding: '24px 0', color: 'var(--sa-fg-3)', fontSize: 13 }}>
+        <Typography variant="body2" color="text.secondary" sx={{ textAlign: 'center', py: 3 }}>
           {ar.groups.filterPrompt}
-        </div>
+        </Typography>
       )}
       {filterActive && (
         <>
           {loading ? (
-            <div style={{ textAlign: 'center', padding: '20px 0' }}><Spinner /></div>
+            <Box sx={{ textAlign: 'center', py: 3 }}><Spinner /></Box>
           ) : results.length === 0 ? (
-            <div style={{ textAlign: 'center', padding: '20px 0', color: 'var(--sa-fg-2)', fontSize: 13 }}>لا يوجد طلاب يطابقون هذا الفلتر.</div>
+            <Typography variant="body2" color="text.secondary" sx={{ textAlign: 'center', py: 3 }}>لا يوجد طلاب يطابقون هذا الفلتر.</Typography>
           ) : (
             <>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8, flexWrap: 'wrap', gap: 8 }}>
-                <div style={{ fontSize: 12, color: 'var(--sa-fg-2)' }}>
+              <Stack direction="row" useFlexGap sx={{ justifyContent: 'space-between', alignItems: 'center', mb: 1, flexWrap: 'wrap' }}>
+                <Typography variant="caption" color="text.secondary">
                   {total > results.length ? `${results.length} من ${total} معروض · ` : `${results.length} طالب · `}
-                  <span style={{ color: 'var(--sa-success)' }}>{ar.groups.notEnrolled(unenrolled.length)}</span>
-                  {alreadyCount > 0 && <span style={{ color: 'var(--sa-fg-3)' }}> · {ar.groups.alreadyIn(alreadyCount)}</span>}
-                  {' · '}<b>{ar.groups.selected(selected.size)}</b>
-                </div>
-                <div style={{ display: 'flex', gap: 6 }}>
-                  <button className="td-link" style={{ fontSize: 12 }} onClick={selectAll} disabled={unenrolled.length === 0 || remaining === 0}>
+                  <Typography component="span" variant="caption" color="success.main">{ar.groups.notEnrolled(unenrolled.length)}</Typography>
+                  {alreadyCount > 0 && <Typography component="span" variant="caption" color="text.disabled"> · {ar.groups.alreadyIn(alreadyCount)}</Typography>}
+                  {' · '}<strong>{ar.groups.selected(selected.size)}</strong>
+                </Typography>
+                <Stack direction="row" spacing={1}>
+                  <Button size="small" onClick={selectAll} disabled={unenrolled.length === 0 || remaining === 0}>
                     تحديد الكل {remaining != null ? Math.min(unenrolled.length, remaining) : unenrolled.length}
-                  </button>
-                  {selected.size > 0 && <button className="td-link" style={{ fontSize: 12, color: 'var(--sa-fg-3)' }} onClick={deselectAll}>{ar.groups.deselect}</button>}
-                </div>
-              </div>
-              <div style={{ maxHeight: 260, overflowY: 'auto', border: '1px solid var(--sa-border)', borderRadius: 8 }}>
+                  </Button>
+                  {selected.size > 0 && <Button size="small" color="inherit" onClick={deselectAll}>{ar.groups.deselect}</Button>}
+                </Stack>
+              </Stack>
+              <Paper variant="outlined" sx={{ maxHeight: 260, overflowY: 'auto', borderRadius: 2 }}>
                 {results.map((s, i) => {
                   const isEnrolled = enrolledIds.has(s.id);
                   const checked = selected.has(s.id);
                   return (
-                    <label key={s.id} style={{
-                      display: 'flex', alignItems: 'center', gap: 10, padding: '7px 12px',
-                      borderBottom: i < results.length - 1 ? '1px solid var(--sa-border)' : 'none',
-                      cursor: isEnrolled ? 'default' : 'pointer',
-                      background: isEnrolled ? 'var(--sa-glass-strong)' : checked ? 'var(--sa-primary-soft)' : 'transparent',
-                      opacity: isEnrolled ? 0.6 : 1,
-                    }}>
-                      <input type="checkbox" checked={checked} disabled={isEnrolled} onChange={() => toggle(s.id)} style={{ flexShrink: 0 }} />
-                      <div style={{ flex: 1, minWidth: 0 }}>
-                        <div style={{ fontSize: 13, fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{s.fullName}</div>
-                        <div style={{ fontSize: 11, color: 'var(--sa-fg-2)', fontFamily: 'var(--sa-font-mono)' }}>
+                    <Box
+                      key={s.id}
+                      component="label"
+                      sx={{
+                        display: 'flex', alignItems: 'center', gap: 1.25, px: 1.5, py: 0.875,
+                        borderBottom: i < results.length - 1 ? 1 : 0,
+                        borderColor: 'divider',
+                        cursor: isEnrolled ? 'default' : 'pointer',
+                        bgcolor: isEnrolled ? 'action.disabledBackground' : checked ? 'primary.50' : 'transparent',
+                        opacity: isEnrolled ? 0.6 : 1,
+                      }}
+                    >
+                      <Checkbox size="small" checked={checked} disabled={isEnrolled} onChange={() => toggle(s.id)} />
+                      <Box sx={{ flex: 1, minWidth: 0 }}>
+                        <Typography variant="body2" noWrap sx={{ fontWeight: 500 }}>{s.fullName}</Typography>
+                        <Typography variant="caption" color="text.secondary" sx={{ fontFamily: "'IBM Plex Mono', monospace" }}>
                           {[s.universityNumber, s.department, s.college, s.level && `سنة ${s.level}`].filter(Boolean).join(' · ')}
-                        </div>
-                      </div>
-                      {isEnrolled && <span style={{ fontSize: 11, color: 'var(--sa-success)', flexShrink: 0, fontWeight: 600 }}>✓ مسجّل</span>}
-                    </label>
+                        </Typography>
+                      </Box>
+                      {isEnrolled && <Typography variant="caption" color="success.main" sx={{ fontWeight: 600, flexShrink: 0 }}>✓ مسجّل</Typography>}
+                    </Box>
                   );
                 })}
-              </div>
-              <div style={{ marginTop: 12, display: 'flex', justifyContent: 'flex-end', gap: 8, alignItems: 'center' }}>
+              </Paper>
+              <Stack direction="row" spacing={1} sx={{ justifyContent: 'flex-end', mt: 1.5, alignItems: 'center' }}>
                 {unenrolled.length > 0 && selected.size === 0 && (
                   <Btn variant="secondary" onClick={selectAll}>تحديد كل غير المسجلين ({remaining != null ? Math.min(unenrolled.length, remaining) : unenrolled.length})</Btn>
                 )}
                 <Btn variant="primary" onClick={link} disabled={selected.size === 0 || linking || remaining === 0}>
                   {linking ? ar.enrolling : ar.groups.enroll(selected.size)}
                 </Btn>
-              </div>
+              </Stack>
             </>
           )}
         </>
       )}
-    </div>
+    </Box>
   );
 }
 
-// ---------------------------------------------------------------------------
-// Import Roster Panel — upload Excel with universityNumber column, preview, enroll
-// ---------------------------------------------------------------------------
-
 const STATUS_COLOR: Record<EnrollPreviewRow['status'], string> = {
-  found:           'var(--sa-success)',
-  alreadyEnrolled: 'var(--sa-fg-3)',
-  notFound:        'var(--sa-danger)',
+  found:           'success.main',
+  alreadyEnrolled: 'text.disabled',
+  notFound:        'error.main',
 };
 const STATUS_LABEL: Record<EnrollPreviewRow['status'], string> = {
   found:           ar.willEnroll,
@@ -704,85 +835,79 @@ function ImportRosterPanel({ groupId, onEnrolled }: { groupId: string; onEnrolle
   };
 
   return (
-    <div>
-      <div style={{ fontSize: 12, color: 'var(--sa-fg-2)', marginBottom: 12, lineHeight: 1.6 }}>
+    <Box>
+      <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5, lineHeight: 1.6 }}>
         ارفع ملف <code>.xlsx</code> يحتوي على عمود <code>universityNumber</code>. يجب أن يكون الطلاب موجودين مسبقاً في النظام.
-      </div>
-      <label style={{
-        display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 8,
-        padding: '28px 16px',
-        border: `2px dashed ${dragOver ? 'var(--sa-primary)' : 'var(--sa-border-strong)'}`,
-        borderRadius: 10,
-        background: dragOver ? 'var(--sa-primary-soft)' : 'var(--sa-glass)',
-        cursor: 'pointer', transition: 'border-color 150ms, background 150ms', marginBottom: 14,
-      }}
-        onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
-        onDragLeave={() => setDragOver(false)} onDrop={onDrop}>
+      </Typography>
+      <Box
+        component="label"
+        sx={{
+          display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 1,
+          py: 3.5, px: 2,
+          border: 2, borderStyle: 'dashed',
+          borderColor: dragOver ? 'primary.main' : 'divider',
+          borderRadius: 2.5,
+          bgcolor: dragOver ? 'primary.50' : 'action.hover',
+          cursor: 'pointer', transition: 'all 150ms', mb: 2,
+        }}
+        onDragOver={(e: React.DragEvent) => { e.preventDefault(); setDragOver(true); }}
+        onDragLeave={() => setDragOver(false)} onDrop={onDrop}
+      >
         <input type="file" accept=".xlsx" style={{ display: 'none' }} onChange={onFileInput} />
-        <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"
-          style={{ color: dragOver ? 'var(--sa-primary)' : 'var(--sa-fg-3)' }}>
-          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
-          <polyline points="17 8 12 3 7 8"/>
-          <line x1="12" y1="3" x2="12" y2="15"/>
-        </svg>
-        <div style={{ fontSize: 13, fontWeight: 600, color: dragOver ? 'var(--sa-primary)' : 'var(--sa-fg-1)' }}>
+        <UploadFileRounded sx={{ fontSize: 32, color: dragOver ? 'primary.main' : 'text.disabled' }} />
+        <Typography variant="body2" color={dragOver ? 'primary.main' : 'text.primary'} sx={{ fontWeight: 600 }}>
           {parsing ? ar.parsingDots : fileName ? `استبدال: ${fileName}` : ar.dropXlsxHere}
-        </div>
-        <div style={{ fontSize: 11, color: 'var(--sa-fg-3)' }}>مصنف Excel (.xlsx)</div>
-      </label>
+        </Typography>
+        <Typography variant="caption" color="text.disabled">مصنف Excel (.xlsx)</Typography>
+      </Box>
 
       {preview && (
         <>
-          <div style={{ display: 'flex', gap: 8, marginBottom: 10, flexWrap: 'wrap' }}>
-            <SummaryPill count={preview.summary.found}           label="سيتم التسجيل"      color="var(--sa-success)" />
-            <SummaryPill count={preview.summary.alreadyEnrolled} label="مسجّل مسبقاً" color="var(--sa-fg-3)" />
-            <SummaryPill count={preview.summary.notFound}        label="غير موجود في النظام"    color="var(--sa-danger)" />
-          </div>
-          <div style={{ maxHeight: 260, overflowY: 'auto', border: '1px solid var(--sa-border)', borderRadius: 8, marginBottom: 12 }}>
-            <table className="data-table" style={{ margin: 0 }}>
-              <thead>
-                <tr>
-                  <th>الصف</th><th>الرقم الجامعي</th><th>الاسم</th><th>القسم / السنة</th><th>الحالة</th>
-                </tr>
-              </thead>
-              <tbody>
+          <Stack direction="row" spacing={1} useFlexGap sx={{ mb: 1.5, flexWrap: 'wrap' }}>
+            {preview.summary.found > 0 && <Chip label={`${preview.summary.found} سيتم التسجيل`} size="small" color="success" variant="outlined" />}
+            {preview.summary.alreadyEnrolled > 0 && <Chip label={`${preview.summary.alreadyEnrolled} مسجّل مسبقاً`} size="small" variant="outlined" />}
+            {preview.summary.notFound > 0 && <Chip label={`${preview.summary.notFound} غير موجود في النظام`} size="small" color="error" variant="outlined" />}
+          </Stack>
+          <Paper variant="outlined" sx={{ maxHeight: 260, overflowY: 'auto', borderRadius: 2, mb: 1.5 }}>
+            <Table size="small">
+              <TableHead>
+                <TableRow>
+                  <TableCell>الصف</TableCell>
+                  <TableCell>الرقم الجامعي</TableCell>
+                  <TableCell>الاسم</TableCell>
+                  <TableCell>القسم / السنة</TableCell>
+                  <TableCell>الحالة</TableCell>
+                </TableRow>
+              </TableHead>
+              <TableBody>
                 {preview.rows.map((r) => (
-                  <tr key={r.row}>
-                    <td className="td-mono" style={{ color: 'var(--sa-fg-3)' }}>{r.row}</td>
-                    <td className="td-mono">{r.universityNumber}</td>
-                    <td>{r.fullName ?? <span className="td-muted">—</span>}</td>
-                    <td className="td-muted" style={{ fontSize: 11 }}>
-                      {[r.department, r.college, r.level && `سنة ${r.level}`].filter(Boolean).join(' · ') || '—'}
-                    </td>
-                    <td>
-                      <span style={{ fontSize: 11, fontWeight: 600, color: STATUS_COLOR[r.status] }}>
+                  <TableRow key={r.row}>
+                    <TableCell sx={{ fontFamily: "'IBM Plex Mono', monospace", color: 'text.secondary' }}>{r.row}</TableCell>
+                    <TableCell sx={{ fontFamily: "'IBM Plex Mono', monospace" }}>{r.universityNumber}</TableCell>
+                    <TableCell>{r.fullName ?? <Typography color="text.disabled">—</Typography>}</TableCell>
+                    <TableCell>
+                      <Typography variant="caption" color="text.secondary">
+                        {[r.department, r.college, r.level && `سنة ${r.level}`].filter(Boolean).join(' · ') || '—'}
+                      </Typography>
+                    </TableCell>
+                    <TableCell>
+                      <Typography variant="caption" sx={{ fontWeight: 600, color: STATUS_COLOR[r.status] }}>
                         {STATUS_LABEL[r.status]}
-                      </span>
-                    </td>
-                  </tr>
+                      </Typography>
+                    </TableCell>
+                  </TableRow>
                 ))}
-              </tbody>
-            </table>
-          </div>
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+              </TableBody>
+            </Table>
+          </Paper>
+          <Stack direction="row" spacing={1} sx={{ justifyContent: 'flex-end' }}>
             <Btn variant="secondary" onClick={() => { setPreview(null); setFileName(''); }}>{ar.clear}</Btn>
             <Btn variant="primary" onClick={doEnroll} disabled={preview.foundIds.length === 0 || enrolling}>
               {enrolling ? ar.enrolling : preview.foundIds.length === 0 ? ar.noStudentsToEnroll : ar.groups.enroll(preview.foundIds.length)}
             </Btn>
-          </div>
+          </Stack>
         </>
       )}
-    </div>
-  );
-}
-
-function SummaryPill({ count, label, color }: { count: number; label: string; color: string }) {
-  if (count === 0) return null;
-  return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '4px 10px', borderRadius: 999,
-      background: `${color}18`, fontSize: 12, fontWeight: 600, color }}>
-      <span style={{ fontSize: 15 }}>{count}</span>
-      <span style={{ fontWeight: 400 }}>{label}</span>
-    </div>
+    </Box>
   );
 }

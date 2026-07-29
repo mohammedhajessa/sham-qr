@@ -47,9 +47,9 @@ export function useLiveAttendance(
     es.addEventListener('rejected', (e) => {
       const msg = JSON.parse((e as MessageEvent).data) as {
         type: 'rejected';
-        rejection: RejectedAttempt;
+        attempt: RejectedAttempt;
       };
-      setState((s) => ({ ...s, rejected: [msg.rejection, ...s.rejected].slice(0, 50) }));
+      setState((s) => ({ ...s, rejected: [msg.attempt, ...s.rejected].slice(0, 50) }));
     });
     es.addEventListener('ended', () => {
       setState((s) => ({ ...s, ended: true }));

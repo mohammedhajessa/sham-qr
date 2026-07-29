@@ -5,7 +5,7 @@ import 'package:path_provider/path_provider.dart';
 import 'auth_store.dart';
 
 const String _kApiBase =
-    String.fromEnvironment('API_URL', defaultValue: 'http://192.168.1.24:4000');
+    String.fromEnvironment('API_URL', defaultValue: 'http://192.168.1.26:4000');
 
 class ApiError implements Exception {
   final int statusCode;

@@ -1,7 +1,18 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import Box from '@mui/material/Box';
+import Typography from '@mui/material/Typography';
+import Stack from '@mui/material/Stack';
+import TextField from '@mui/material/TextField';
+import MenuItem from '@mui/material/MenuItem';
+import Select from '@mui/material/Select';
+import FormControl from '@mui/material/FormControl';
+import Alert from '@mui/material/Alert';
+import Button from '@mui/material/Button';
+import AdminTablePanel from '../../components/AdminTablePanel.js';
 import DataTable, { type Column } from '../../components/DataTable.js';
-import Modal from '../../components/Modal.js';
+import EditFormModal from '../../components/EditFormModal.js';
 import { Avatar, Btn, Pill } from '../../components/ui.js';
+import { useDebouncedValue } from '../../hooks/useDebouncedValue.js';
 import { useToast } from '../../hooks/useToast.js';
 import {
   listUsers,
@@ -12,6 +23,8 @@ import {
 } from '../../lib/api/admin.js';
 import type { Role } from '../../lib/api/types.js';
 import ar from '../../lib/ar.js';
+import { formatDate } from '../../lib/formatDate.js';
+import { appConfirm } from '../../lib/appDialog.js';
 
 export default function UsersPage() {
   const [data, setData] = useState<AdminUser[]>([]);
@@ -19,18 +32,19 @@ export default function UsersPage() {
   const [pages, setPages] = useState(1);
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
+  const debouncedSearch = useDebouncedValue(search);
   const [roleFilter, setRoleFilter] = useState<'' | 'ADMIN' | 'TEACHER'>('');
   const [loading, setLoading] = useState(false);
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<AdminUser | null>(null);
   const toast = useToast();
 
-  const load = () => {
+  const load = useCallback(() => {
     setLoading(true);
     listUsers({
       page,
       limit: 25,
-      search: search || undefined,
+      search: debouncedSearch || undefined,
       role: (roleFilter || undefined) as Role | undefined,
     })
       .then((r) => {
@@ -40,22 +54,22 @@ export default function UsersPage() {
       })
       .catch((e) => toast(e instanceof Error ? e.message : ar.loadFailed, 'error'))
       .finally(() => setLoading(false));
-  };
+  }, [page, debouncedSearch, roleFilter, toast]);
 
-  useEffect(load, [page, roleFilter]);
+  useEffect(() => { load(); }, [load]);
 
   const columns: Column<AdminUser>[] = [
     {
       key: 'name',
       header: ar.users.fullName,
       render: (u) => (
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+        <Stack direction="row" spacing={1.25} sx={{ alignItems: 'center' }}>
           <Avatar name={u.fullName} size={28} />
-          <div>
-            <div style={{ fontWeight: 600 }}>{u.fullName}</div>
-            <div className="td-muted" style={{ fontSize: 12 }}>{u.email}</div>
-          </div>
-        </div>
+          <Box>
+            <Typography variant="body2" sx={{ fontWeight: 600 }}>{u.fullName}</Typography>
+            <Typography variant="caption" color="text.secondary">{u.email}</Typography>
+          </Box>
+        </Stack>
       ),
     },
     {
@@ -66,20 +80,20 @@ export default function UsersPage() {
     {
       key: 'createdAt',
       header: ar.created,
-      render: (u) => new Date(u.createdAt).toLocaleDateString(),
+      render: (u) => formatDate(u.createdAt),
     },
     {
       key: 'actions',
       header: '',
       align: 'right',
       render: (u) => (
-        <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
-          <button className="td-link" onClick={() => setEditing(u)}>{ar.edit}</button>
-          <button
-            className="td-link"
-            style={{ color: 'var(--sa-danger)' }}
+        <Stack direction="row" spacing={0.5} sx={{ justifyContent: 'flex-end' }}>
+          <Button size="small" onClick={() => setEditing(u)}>{ar.edit}</Button>
+          <Button
+            size="small"
+            color="error"
             onClick={async () => {
-              if (!confirm(ar.users.deleteConfirm(u.fullName))) return;
+              if (!(await appConfirm(ar.users.deleteConfirm(u.fullName)))) return;
               try {
                 await deleteUser(u.id);
                 toast(ar.users.deleted, 'success');
@@ -90,42 +104,50 @@ export default function UsersPage() {
             }}
           >
             {ar.delete}
-          </button>
-        </div>
+          </Button>
+        </Stack>
       ),
     },
   ];
 
   return (
     <>
-      <div className="shell-header">
-        <div><div className="shell-subtitle">{ar.management}</div><h1>{ar.users.title}</h1></div>
+      <Box sx={{ mb: 3, display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 2 }}>
+        <Box>
+          <Typography variant="overline" color="text.secondary">{ar.management}</Typography>
+          <Typography variant="h1">{ar.users.title}</Typography>
+        </Box>
         <Btn variant="primary" onClick={() => setCreating(true)}>{ar.users.newUser}</Btn>
-      </div>
-      <div className="shell-body">
-        <div className="search-bar">
-          <input
-            className="form-input"
-            placeholder="ابحث بالاسم أو البريد الإلكتروني…"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            onKeyDown={(e) => { if (e.key === 'Enter') { setPage(1); load(); } }}
-          />
-          <select
-            className="form-input"
-            value={roleFilter}
-            onChange={(e) => { setRoleFilter(e.target.value as 'ADMIN' | 'TEACHER' | ''); setPage(1); }}
-          >
-            <option value="">كل الأدوار</option>
-            <option value="ADMIN">{ar.users.roles.ADMIN}</option>
-            <option value="TEACHER">{ar.users.roles.TEACHER}</option>
-          </select>
-          <Btn variant="secondary" onClick={() => { setPage(1); load(); }}>{ar.search}</Btn>
-          {(search || roleFilter) && (
-            <button className="filter-clear-btn" onClick={() => { setSearch(''); setRoleFilter(''); setPage(1); load(); }}>مسح</button>
-          )}
-        </div>
-
+      </Box>
+      <AdminTablePanel
+        filterColumns={{ xs: '1fr', md: '1fr 1fr' }}
+        filters={
+          <>
+            <TextField
+              size="small"
+              placeholder="ابحث بالاسم أو البريد الإلكتروني…"
+              value={search}
+              onChange={(e) => { setSearch(e.target.value); setPage(1); }}
+            />
+            <FormControl size="small">
+              <Select
+                displayEmpty
+                value={roleFilter}
+                onChange={(e) => { setRoleFilter(e.target.value as '' | 'ADMIN' | 'TEACHER'); setPage(1); }}
+              >
+                <MenuItem value="">كل الأدوار</MenuItem>
+                <MenuItem value="ADMIN">{ar.users.roles.ADMIN}</MenuItem>
+                <MenuItem value="TEACHER">{ar.users.roles.TEACHER}</MenuItem>
+              </Select>
+            </FormControl>
+          </>
+        }
+        belowFilters={
+          (search || roleFilter) ? (
+            <Button size="small" onClick={() => { setSearch(''); setRoleFilter(''); setPage(1); }}>مسح</Button>
+          ) : undefined
+        }
+      >
         <DataTable
           columns={columns}
           rows={data}
@@ -137,7 +159,7 @@ export default function UsersPage() {
           onPageChange={setPage}
           emptyMessage="لا يوجد مستخدمون."
         />
-      </div>
+      </AdminTablePanel>
 
       {creating && (
         <UserFormModal
@@ -194,37 +216,34 @@ function UserFormModal({
   };
 
   return (
-    <Modal
-      open
+    <EditFormModal
       onClose={onClose}
+      onSubmit={submit}
+      saving={saving}
       title={user ? ar.users.editTitle : ar.users.newTitle}
-      footer={
-        <>
-          <Btn variant="secondary" onClick={onClose}>{ar.cancel}</Btn>
-          <Btn variant="primary" onClick={submit} disabled={saving}>{saving ? ar.saving : ar.save}</Btn>
-        </>
-      }
     >
-      <div className="form-field">
-        <label className="form-label">{ar.users.fullName}</label>
-        <input className="form-input" value={fullName} onChange={(e) => setFullName(e.target.value)} />
-      </div>
-      <div className="form-field">
-        <label className="form-label">{ar.users.email}</label>
-        <input className="form-input" value={email} onChange={(e) => setEmail(e.target.value)} />
-      </div>
-      <div className="form-field">
-        <label className="form-label">{ar.users.role}</label>
-        <select className="form-input" value={role} onChange={(e) => setRole(e.target.value as 'ADMIN' | 'TEACHER')}>
-          <option value="TEACHER">{ar.users.roles.TEACHER}</option>
-          <option value="ADMIN">{ar.users.roles.ADMIN}</option>
-        </select>
-      </div>
-      <div className="form-field">
-        <label className="form-label">{user ? ar.users.newPassword + ' (اتركه فارغاً للإبقاء)' : ar.users.password}</label>
-        <input className="form-input" type="password" value={password} onChange={(e) => setPassword(e.target.value)} />
-      </div>
-      {err && <p className="form-error">{err}</p>}
-    </Modal>
+      <TextField fullWidth size="small" label={ar.users.fullName} value={fullName} onChange={(e) => setFullName(e.target.value)} />
+      <TextField fullWidth size="small" label={ar.users.email} value={email} onChange={(e) => setEmail(e.target.value)} />
+      <TextField
+        fullWidth
+        size="small"
+        select
+        label={ar.users.role}
+        value={role}
+        onChange={(e) => setRole(e.target.value as 'ADMIN' | 'TEACHER')}
+      >
+        <MenuItem value="TEACHER">{ar.users.roles.TEACHER}</MenuItem>
+        <MenuItem value="ADMIN">{ar.users.roles.ADMIN}</MenuItem>
+      </TextField>
+      <TextField
+        fullWidth
+        size="small"
+        type="password"
+        label={user ? ar.users.newPassword + ' (اتركه فارغاً للإبقاء)' : ar.users.password}
+        value={password}
+        onChange={(e) => setPassword(e.target.value)}
+      />
+      {err && <Alert severity="error">{err}</Alert>}
+    </EditFormModal>
   );
 }

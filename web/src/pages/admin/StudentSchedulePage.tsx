@@ -1,35 +1,27 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { getStudentSchedule, type StudentSchedule, type StudentScheduleGroup } from '../../lib/api/admin.js';
-import { Pill, Spinner } from '../../components/ui.js';
+import Box from '@mui/material/Box';
+import Typography from '@mui/material/Typography';
+import Card from '@mui/material/Card';
+import CardContent from '@mui/material/CardContent';
+import Stack from '@mui/material/Stack';
+import Chip from '@mui/material/Chip';
+import Alert from '@mui/material/Alert';
+import Grid from '@mui/material/Grid';
+import { getStudentSchedule, type StudentSchedule } from '../../lib/api/admin.js';
+import { Pill, Spinner, Avatar } from '../../components/ui.js';
+import { Btn } from '../../components/ui.js';
+import WeeklyScheduleCalendar, {
+  buildScheduleSlots,
+  formatTimeDisplay,
+} from '../../components/WeeklyScheduleCalendar.js';
 import ar from '../../lib/ar.js';
 
-const DAYS = ['SAT', 'SUN', 'MON', 'TUE', 'WED', 'THU'] as const;
-type DayKey = (typeof DAYS)[number];
-
-const COURSE_COLORS = [
-  { bg: '#dbeafe', border: '#93c5fd', text: '#1e40af' },
-  { bg: '#dcfce7', border: '#86efac', text: '#166534' },
-  { bg: '#fef9c3', border: '#fde047', text: '#854d0e' },
-  { bg: '#fce7f3', border: '#f9a8d4', text: '#9d174d' },
-  { bg: '#ede9fe', border: '#c4b5fd', text: '#5b21b6' },
-  { bg: '#ffedd5', border: '#fdba74', text: '#9a3412' },
-  { bg: '#e0f2fe', border: '#7dd3fc', text: '#0c4a6e' },
-  { bg: '#ecfdf5', border: '#6ee7b7', text: '#065f46' },
-];
-
-function timeToMinutes(t: string) {
-  const [h, m] = t.split(':').map(Number);
-  return (h ?? 0) * 60 + (m ?? 0);
-}
-
-function formatTime(t: string) {
-  const [h, m] = t.split(':').map(Number);
-  const hour = h ?? 0;
-  const ampm = hour < 12 ? 'ص' : 'م';
-  const display = hour === 0 ? 12 : hour > 12 ? hour - 12 : hour;
-  return `${display}:${String(m ?? 0).padStart(2, '0')} ${ampm}`;
-}
+const semesterLabels: Record<string, string> = {
+  '1': 'الفصل الأول',
+  '2': 'الفصل الثاني',
+  summer: 'الصيفي',
+};
 
 export default function StudentSchedulePage() {
   const { id } = useParams<{ id: string }>();
@@ -47,280 +39,208 @@ export default function StudentSchedulePage() {
       .finally(() => setLoading(false));
   }, [id]);
 
-  if (loading) return <div className="shell-body" style={{ padding: 32, textAlign: 'center' }}><Spinner /></div>;
-  if (error) return <div className="shell-body" style={{ padding: 32, color: 'var(--sa-danger)' }}>{error}</div>;
+  const { slots, courseColorMap } = useMemo(
+    () => (schedule ? buildScheduleSlots(schedule.groups) : { slots: [], courseColorMap: new Map() }),
+    [schedule],
+  );
+
+  const sv = ar.groups.scheduleView;
+  const hasSlots = slots.length > 0;
+
+  if (loading) {
+    return (
+      <Box sx={{ p: 4, textAlign: 'center' }}>
+        <Spinner />
+      </Box>
+    );
+  }
+  if (error) {
+    return (
+      <Box sx={{ p: 4 }}>
+        <Alert severity="error">{error}</Alert>
+      </Box>
+    );
+  }
   if (!schedule) return null;
-
-  // Assign a color per course id
-  const courseColorMap = new Map<string, typeof COURSE_COLORS[number]>();
-  schedule.groups.forEach((g, i) => {
-    const key = g.course?.id ?? g.id;
-    if (!courseColorMap.has(key)) {
-      courseColorMap.set(key, COURSE_COLORS[i % COURSE_COLORS.length]!);
-    }
-  });
-
-  // Build day → slots map
-  type SlotEntry = { group: StudentScheduleGroup; startTime: string; endTime: string };
-  const daySlots = new Map<DayKey, SlotEntry[]>();
-  DAYS.forEach((d) => daySlots.set(d, []));
-  for (const group of schedule.groups) {
-    for (const sch of group.schedules) {
-      const list = DAYS.includes(sch.dayOfWeek as DayKey) ? daySlots.get(sch.dayOfWeek as DayKey) : undefined;
-      if (list) list.push({ group, startTime: sch.startTime, endTime: sch.endTime });
-    }
-  }
-
-  // Compute time bounds for the grid (earliest start, latest end)
-  let minMin = 8 * 60, maxMin = 18 * 60;
-  for (const group of schedule.groups) {
-    for (const sch of group.schedules) {
-      minMin = Math.min(minMin, timeToMinutes(sch.startTime));
-      maxMin = Math.max(maxMin, timeToMinutes(sch.endTime));
-    }
-  }
-  const totalMins = maxMin - minMin;
-
-  const semesterLabels: Record<string, string> = { '1': 'الفصل الأول', '2': 'الفصل الثاني', summer: 'الصيفي' };
 
   return (
     <>
-      <div className="shell-header">
-        <div>
-          <div className="shell-subtitle">{ar.management}</div>
-          <h1>{ar.groups.schedule_title}</h1>
-        </div>
-        <button
-          onClick={() => navigate('/admin/students')}
-          style={{ background: 'none', border: '1px solid var(--sa-border)', borderRadius: 8, padding: '8px 16px', cursor: 'pointer', color: 'var(--sa-fg)', fontSize: 14 }}
-        >
-          ← الرجوع إلى الطلاب
-        </button>
-      </div>
-
-      <div className="shell-body">
-        {/* Student info card */}
-        <div style={{
-          background: 'var(--sa-surface)',
-          border: '1px solid var(--sa-border)',
-          borderRadius: 12,
-          padding: '20px 24px',
-          marginBottom: 24,
+      <Box
+        sx={{
+          mb: 3,
           display: 'flex',
-          gap: 32,
-          flexWrap: 'wrap',
           alignItems: 'center',
-        }}>
-          <div style={{ width: 52, height: 52, borderRadius: '50%', background: 'var(--sa-accent)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontSize: 22, fontWeight: 700, flexShrink: 0 }}>
-            {schedule.fullName.charAt(0)}
-          </div>
-          <div style={{ flex: 1 }}>
-            <div style={{ fontSize: 18, fontWeight: 700 }}>{schedule.fullName}</div>
-            <div style={{ color: 'var(--sa-fg-2)', fontSize: 13, marginTop: 2 }}>{schedule.email}</div>
-          </div>
-          <div style={{ display: 'flex', gap: 24, flexWrap: 'wrap' }}>
-            <InfoItem label="الرقم الجامعي" value={schedule.universityNumber} mono />
-            {schedule.college && <InfoItem label="الكلية" value={schedule.college} />}
-            {schedule.department && <InfoItem label="القسم" value={schedule.department} />}
-            {schedule.level && <InfoItem label="السنة الدراسية" value={`سنة ${schedule.level}`} />}
-            <InfoItem label="عدد المواد" value={String(schedule.groups.length)} />
-          </div>
-        </div>
+          justifyContent: 'space-between',
+          flexWrap: 'wrap',
+          gap: 2,
+        }}
+      >
+        <Box>
+          <Typography variant="overline" color="text.secondary">
+            {ar.management}
+          </Typography>
+          <Typography variant="h1">{ar.groups.schedule_title}</Typography>
+        </Box>
+        <Btn variant="secondary" onClick={() => navigate('/admin/students')}>
+          {sv.backToStudents}
+        </Btn>
+      </Box>
 
-        {/* Weekly timetable grid */}
-        {schedule.groups.some((g) => g.schedules.length > 0) ? (
-          <div style={{ overflowX: 'auto' }}>
-            <div style={{
-              display: 'grid',
-              gridTemplateColumns: `80px repeat(${DAYS.length}, 1fr)`,
-              gap: 2,
-              minWidth: 680,
-            }}>
-              {/* Header row */}
-              <div />
-              {DAYS.map((d) => (
-                <div key={d} style={{
-                  background: 'var(--sa-accent)',
-                  color: '#fff',
-                  fontWeight: 700,
-                  fontSize: 14,
-                  textAlign: 'center',
-                  padding: '10px 4px',
-                  borderRadius: 8,
-                }}>
-                  {ar.days[d]}
-                </div>
-              ))}
+      <Card sx={{ mb: 3, borderRadius: 3 }}>
+        <CardContent sx={{ py: 2.5 }}>
+          <Stack direction="row" spacing={3} useFlexGap sx={{ flexWrap: 'wrap', alignItems: 'center' }}>
+            <Avatar name={schedule.fullName} size={56} />
+            <Box sx={{ flex: 1, minWidth: 200 }}>
+              <Typography variant="h6" sx={{ fontWeight: 700 }}>
+                {schedule.fullName}
+              </Typography>
+              <Typography variant="body2" color="text.secondary">
+                {schedule.email}
+              </Typography>
+            </Box>
+            <Grid container spacing={2} sx={{ maxWidth: 640 }}>
+              <Grid size={{ xs: 6, sm: 4 }}>
+                <InfoItem label="الرقم الجامعي" value={schedule.universityNumber} mono />
+              </Grid>
+              {schedule.college && (
+                <Grid size={{ xs: 6, sm: 4 }}>
+                  <InfoItem label="الكلية" value={schedule.college} />
+                </Grid>
+              )}
+              {schedule.department && (
+                <Grid size={{ xs: 6, sm: 4 }}>
+                  <InfoItem label="القسم" value={schedule.department} />
+                </Grid>
+              )}
+              {schedule.level && (
+                <Grid size={{ xs: 6, sm: 4 }}>
+                  <InfoItem label="السنة الدراسية" value={`سنة ${schedule.level}`} />
+                </Grid>
+              )}
+              <Grid size={{ xs: 6, sm: 4 }}>
+                <InfoItem label="عدد المواد" value={String(schedule.groups.length)} />
+              </Grid>
+            </Grid>
+          </Stack>
 
-              {/* Time axis + cells */}
-              {Array.from({ length: Math.ceil(totalMins / 30) + 1 }, (_, i) => {
-                const minuteOffset = i * 30;
-                const absMin = minMin + minuteOffset;
-                if (absMin > maxMin) return null;
-                const h = Math.floor(absMin / 60);
-                const m = absMin % 60;
-                const label = `${h}:${String(m).padStart(2, '0')}`;
+          {hasSlots && (
+            <Stack direction="row" spacing={1} useFlexGap sx={{ mt: 2, flexWrap: 'wrap' }}>
+              {[...courseColorMap.entries()].map(([key, color]) => {
+                const g = schedule.groups.find((gr) => (gr.course?.id ?? gr.id) === key);
+                const name = g?.course?.name ?? g?.name ?? key;
                 return (
-                  <>
-                    <div key={`time-${i}`} style={{
-                      color: 'var(--sa-fg-2)',
-                      fontSize: 11,
-                      textAlign: 'center',
-                      paddingTop: 6,
-                      borderTop: '1px solid var(--sa-border)',
-                    }}>
-                      {label}
-                    </div>
-                    {DAYS.map((d) => (
-                      <div key={`cell-${d}-${i}`} style={{
-                        borderTop: '1px solid var(--sa-border)',
-                        minHeight: 30,
-                        position: 'relative',
-                        background: 'var(--sa-surface)',
-                      }} />
-                    ))}
-                  </>
+                  <Chip
+                    key={key}
+                    size="small"
+                    label={name}
+                    sx={{
+                      bgcolor: color.bg,
+                      color: color.text,
+                      border: `1px solid ${color.border}`,
+                      fontWeight: 600,
+                    }}
+                  />
                 );
               })}
-            </div>
+            </Stack>
+          )}
+        </CardContent>
+      </Card>
 
-            {/* Overlay cards — absolute positioned per day column */}
-            <div style={{
-              display: 'grid',
-              gridTemplateColumns: `80px repeat(${DAYS.length}, 1fr)`,
-              gap: 2,
-              minWidth: 680,
-              marginTop: -(Math.ceil(totalMins / 30) + 2) * 31,
-              pointerEvents: 'none',
-            }}>
-              <div />
-              {DAYS.map((d) => {
-                const slots = (daySlots.get(d) ?? []).sort((a, b) => a.startTime.localeCompare(b.startTime));
-                const rowHeight = Math.ceil(totalMins / 30) * 31;
-                return (
-                  <div key={d} style={{ position: 'relative', height: rowHeight + 31 }}>
-                    {slots.map((slot, si) => {
-                      const top = ((timeToMinutes(slot.startTime) - minMin) / 30) * 31 + 31;
-                      const height = ((timeToMinutes(slot.endTime) - timeToMinutes(slot.startTime)) / 30) * 31 - 4;
-                      const colorKey = slot.group.course?.id ?? slot.group.id;
-                      const color = courseColorMap.get(colorKey) ?? COURSE_COLORS[0]!;
-                      return (
-                        <div key={si} style={{
-                          position: 'absolute',
-                          top,
-                          left: 2,
-                          right: 2,
-                          height: Math.max(height, 40),
-                          background: color.bg,
-                          border: `1.5px solid ${color.border}`,
-                          borderRadius: 8,
-                          padding: '6px 8px',
-                          overflow: 'hidden',
-                          pointerEvents: 'auto',
-                          cursor: 'default',
-                        }}>
-                          <div style={{ fontWeight: 700, fontSize: 12, color: color.text, lineHeight: 1.3 }}>
-                            {slot.group.course?.name ?? slot.group.name}
-                          </div>
-                          {slot.group.course && (
-                            <div style={{ fontSize: 10, color: color.text, opacity: 0.8 }}>{slot.group.course.code}</div>
-                          )}
-                          <div style={{ fontSize: 10, color: color.text, opacity: 0.75, marginTop: 2 }}>
-                            {formatTime(slot.startTime)} – {formatTime(slot.endTime)}
-                          </div>
-                          <div style={{ fontSize: 10, color: color.text, opacity: 0.7 }}>
-                            {slot.group.teacher.fullName}
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        ) : (
-          <div style={{ textAlign: 'center', color: 'var(--sa-fg-2)', padding: 40 }}>
-            لا توجد حصص مجدولة لهذا الطالب.
-          </div>
-        )}
+      {hasSlots ? (
+        <WeeklyScheduleCalendar slots={slots} courseColorMap={courseColorMap} />
+      ) : (
+        <Alert severity="info" sx={{ borderRadius: 3 }}>
+          {sv.noClassesWeek}
+        </Alert>
+      )}
 
-        {/* Enrolled courses list */}
-        <h2 style={{ fontSize: 16, fontWeight: 700, margin: '32px 0 12px' }}>المواد المسجّل بها</h2>
-        {schedule.groups.length === 0 ? (
-          <div style={{ color: 'var(--sa-fg-2)' }}>لا توجد مجموعات مسجّلة.</div>
-        ) : (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            {schedule.groups.map((g) => {
-              const colorKey = g.course?.id ?? g.id;
-              const color = courseColorMap.get(colorKey) ?? COURSE_COLORS[0]!;
-              return (
-                <div key={g.id} style={{
-                  display: 'flex',
-                  gap: 16,
-                  alignItems: 'flex-start',
-                  background: 'var(--sa-surface)',
-                  border: `1px solid ${color.border}`,
-                  borderRadius: 10,
-                  padding: '14px 16px',
-                }}>
-                  <div style={{ width: 12, height: 12, borderRadius: '50%', background: color.border, marginTop: 4, flexShrink: 0 }} />
-                  <div style={{ flex: 1 }}>
-                    <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: 4 }}>
-                      <span style={{ fontWeight: 700, fontSize: 15 }}>
+      <Typography variant="h6" sx={{ fontWeight: 700, mt: 4, mb: 1.5 }}>
+        {sv.enrolledCourses}
+      </Typography>
+      {schedule.groups.length === 0 ? (
+        <Typography color="text.secondary">{sv.noEnrolled}</Typography>
+      ) : (
+        <Stack spacing={1.25}>
+          {schedule.groups.map((g) => {
+            const colorKey = g.course?.id ?? g.id;
+            const color = courseColorMap.get(colorKey);
+            return (
+              <Card
+                key={g.id}
+                variant="outlined"
+                sx={{
+                  borderRadius: 2.5,
+                  borderColor: color?.border,
+                  borderLeftWidth: 4,
+                  borderLeftColor: color?.accent ?? color?.border,
+                }}
+              >
+                <CardContent sx={{ display: 'flex', gap: 2, alignItems: 'flex-start' }}>
+                  <Box sx={{ flex: 1 }}>
+                    <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap', mb: 0.5 }}>
+                      <Typography sx={{ fontWeight: 700, fontSize: 15 }}>
                         {g.course?.name ?? g.name}
-                      </span>
-                      {g.course && <span className="td-muted" style={{ fontSize: 12 }}>{g.course.code}</span>}
-                      {g.groupType && (
-                        <Pill tone="neutral">
-                          {ar.groups.types[g.groupType]}
-                        </Pill>
+                      </Typography>
+                      {g.course && (
+                        <Typography variant="caption" color="text.secondary">
+                          {g.course.code}
+                        </Typography>
                       )}
+                      {g.groupType && <Pill tone="neutral">{ar.groups.types[g.groupType]}</Pill>}
                       {g.course?.semester && (
                         <Pill tone="neutral">{semesterLabels[g.course.semester] ?? g.course.semester}</Pill>
                       )}
                       {g.course?.creditHours && (
                         <Pill tone="neutral">{g.course.creditHours} ساعات</Pill>
                       )}
-                    </div>
-                    <div style={{ fontSize: 12, color: 'var(--sa-fg-2)' }}>
+                    </Stack>
+                    <Typography variant="body2" color="text.secondary">
                       المدرّس: <strong>{g.teacher.fullName}</strong>
                       {g.course?.department && <> · {g.course.department}</>}
                       {g.course?.college && <> · {g.course.college}</>}
-                    </div>
+                    </Typography>
                     {g.schedules.length > 0 && (
-                      <div style={{ marginTop: 6, display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                      <Stack direction="row" spacing={0.75} useFlexGap sx={{ mt: 0.75, flexWrap: 'wrap' }}>
                         {g.schedules.map((s) => (
-                          <span key={s.id} style={{
-                            background: color.bg,
-                            border: `1px solid ${color.border}`,
-                            borderRadius: 6,
-                            padding: '2px 8px',
-                            fontSize: 11,
-                            color: color.text,
-                            fontWeight: 600,
-                          }}>
-                            {ar.days[s.dayOfWeek as keyof typeof ar.days]} · {formatTime(s.startTime)} – {formatTime(s.endTime)}
-                          </span>
+                          <Chip
+                            key={s.id}
+                            size="small"
+                            label={`${ar.days[s.dayOfWeek as keyof typeof ar.days]} · ${formatTimeDisplay(s.startTime)} – ${formatTimeDisplay(s.endTime)}`}
+                            sx={{
+                              bgcolor: color?.bg,
+                              border: `1px solid ${color?.border}`,
+                              color: color?.text,
+                              fontWeight: 600,
+                              fontSize: 11,
+                            }}
+                          />
                         ))}
-                      </div>
+                      </Stack>
                     )}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
+                  </Box>
+                </CardContent>
+              </Card>
+            );
+          })}
+        </Stack>
+      )}
     </>
   );
 }
 
 function InfoItem({ label, value, mono }: { label: string; value: string; mono?: boolean }) {
   return (
-    <div>
-      <div style={{ fontSize: 11, color: 'var(--sa-fg-2)', marginBottom: 2 }}>{label}</div>
-      <div style={{ fontWeight: 600, fontSize: 14, fontFamily: mono ? 'monospace' : undefined }}>{value}</div>
-    </div>
+    <Box>
+      <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+        {label}
+      </Typography>
+      <Typography
+        variant="body2"
+        sx={{ fontWeight: 600, ...(mono ? { fontFamily: "'IBM Plex Mono', monospace" } : {}) }}
+      >
+        {value}
+      </Typography>
+    </Box>
   );
 }

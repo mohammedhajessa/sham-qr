@@ -28,3 +28,34 @@ export function updateProfile(data: {
 }): Promise<User> {
   return apiFetch<User>('/auth/profile', { method: 'PATCH', body: data });
 }
+
+export type ProfileActivity = {
+  id: string;
+  action: string;
+  resource: string | null;
+  createdAt: string;
+};
+
+export type ProfileRecentSession = {
+  id: string;
+  groupName: string;
+  classroomName: string;
+  state: string;
+  startAt: string;
+};
+
+export type ProfileSummary = {
+  account: {
+    createdAt: string;
+    updatedAt: string;
+    lastLoginAt: string | null;
+    passwordChangedAt: string | null;
+  };
+  stats: Record<string, number>;
+  recentActivity: ProfileActivity[];
+  recentSessions: ProfileRecentSession[];
+};
+
+export function getProfileSummary(): Promise<ProfileSummary> {
+  return apiFetch<ProfileSummary>('/auth/profile/summary');
+}

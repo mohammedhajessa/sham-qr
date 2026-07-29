@@ -16,9 +16,14 @@ export function requireAuth(req: Request, _res: Response, next: NextFunction) {
   let token: string | undefined;
   if (header?.startsWith('Bearer ')) {
     token = header.slice('Bearer '.length);
-  } else if (typeof req.query.access_token === 'string' && req.query.access_token) {
-    // EventSource cannot set custom headers, so SSE clients pass the token
-    // via query string. Cookies are scoped to /auth, so we can't rely on them.
+  } else if (
+    typeof req.query.access_token === 'string' &&
+    req.query.access_token &&
+    canUseQueryToken(req)
+  ) {
+    // EventSource cannot set custom headers, so selected SSE routes pass the
+    // token via query string. Keep this escape hatch narrow to reduce token
+    // leakage risk in URLs/logs.
     token = req.query.access_token;
   }
   if (!token) return next(unauthorized('Missing bearer token'));
@@ -36,4 +41,10 @@ export function requireRole(...roles: Role[]) {
     if (!roles.includes(req.user.role)) return next(forbidden());
     return next();
   };
+}
+
+function canUseQueryToken(req: Request): boolean {
+  if (req.method !== 'GET') return false;
+  if (req.baseUrl !== '/sessions') return false;
+  return /^\/[^/]+\/(qr-stream|live)$/.test(req.path);
 }

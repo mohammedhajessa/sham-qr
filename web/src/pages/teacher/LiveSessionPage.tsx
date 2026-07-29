@@ -1,5 +1,24 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
+import Box from '@mui/material/Box';
+import Typography from '@mui/material/Typography';
+import Card from '@mui/material/Card';
+import CardContent from '@mui/material/CardContent';
+import Grid from '@mui/material/Grid';
+import Stack from '@mui/material/Stack';
+import Chip from '@mui/material/Chip';
+import LinearProgress from '@mui/material/LinearProgress';
+import ToggleButton from '@mui/material/ToggleButton';
+import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
+import Dialog from '@mui/material/Dialog';
+import IconButton from '@mui/material/IconButton';
+import List from '@mui/material/List';
+import ListItem from '@mui/material/ListItem';
+import ListItemAvatar from '@mui/material/ListItemAvatar';
+import ListItemText from '@mui/material/ListItemText';
+import Slider from '@mui/material/Slider';
+import Collapse from '@mui/material/Collapse';
+import Alert from '@mui/material/Alert';
 import QRCanvas from '../../components/QRCanvas.js';
 import { useBroadcaster } from '../../hooks/useBroadcaster.js';
 import { useSoundSettings } from '../../hooks/useSoundSettings.js';
@@ -7,8 +26,10 @@ import { useQrStream } from '../../hooks/useQrStream.js';
 import { useLiveAttendance } from '../../hooks/useLiveAttendance.js';
 import { activateSession, endSession, getSession } from '../../lib/api/sessions.js';
 import { ApiError } from '../../lib/api/client.js';
+import { formatTime } from '../../lib/formatDate.js';
+import { appAlert } from '../../lib/appDialog.js';
 import type { SessionDetail } from '../../lib/api/types.js';
-import { Btn, Pill, Avatar, Score, statusPill } from '../../components/ui.js';
+import { Btn, Pill, Avatar, Score, statusPill, Spinner } from '../../components/ui.js';
 import * as Icons from '../../components/Icons.js';
 import ar from '../../lib/ar.js';
 
@@ -31,7 +52,6 @@ export default function LiveSessionPage() {
   const qr = useQrStream(id, active);
   const live = useLiveAttendance(id, active);
 
-  // Load + auto-activate session
   useEffect(() => {
     if (!id) return;
     let cancelled = false;
@@ -50,19 +70,16 @@ export default function LiveSessionPage() {
     return () => { cancelled = true; };
   }, [id]);
 
-  // Keep broadcaster in sync with sound settings whenever they change.
   useEffect(() => {
     broadcaster.setVolume(sound.volume);
     broadcaster.setShiftHz(sound.shiftHz);
   }, [sound.volume, sound.shiftHz, broadcaster]);
 
-  // Drive broadcaster from qr-stream token
   useEffect(() => {
     if (!qr.token) return;
     try { broadcaster.setToken(qr.token.soundToken); } catch { /* ignore */ }
   }, [qr.token, broadcaster]);
 
-  // Countdown timer synced to token window
   useEffect(() => {
     if (!qr.token) return;
     const expiresAt = qr.token.expiresAt;
@@ -85,7 +102,7 @@ export default function LiveSessionPage() {
     try {
       const result = await endSession(id);
       broadcaster.stop();
-      alert(`تم إنهاء الجلسة. تم تسجيل ${result.absentMarked} طالب كغائب.`);
+      await appAlert(`تم إنهاء الجلسة. تم تسجيل ${result.absentMarked} طالب كغائب.`);
       navigate('/teacher/sessions');
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'فشل إنهاء الجلسة');
@@ -101,7 +118,6 @@ export default function LiveSessionPage() {
     return { present, flagged, total, rejected };
   }, [live.records, live.rejected]);
 
-  // Fullscreen ESC handling
   useEffect(() => {
     if (!fullscreen) return;
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setFullscreen(false); };
@@ -116,318 +132,472 @@ export default function LiveSessionPage() {
   const cntWarn = countdown <= 3;
 
   if (error && !session) return (
-    <div className="shell-body"><p className="form-error">{error}</p></div>
+    <Box sx={{ py: 4 }}>
+      <Typography color="error">{error}</Typography>
+    </Box>
   );
+
   if (!session) return (
-    <div className="shell-body"><p className="text-muted">جارٍ تحميل الجلسة…</p></div>
+    <Box sx={{ py: 4, textAlign: 'center' }}><Spinner /></Box>
   );
+
   if (session.state === 'ENDED') return (
-    <>
-      <div className="shell-header">
-        <div><div className="shell-subtitle">الجلسة</div><h1>انتهت الجلسة</h1></div>
-      </div>
-      <div className="shell-body">
-        <div className="sa-card sa-card-form">
-          <p>{session.group?.name} · {session.classroom?.name}</p>
-          <p className="text-muted">هذه الجلسة لم تعد نشطة.</p>
+    <Box>
+      <Box sx={{ mb: 3 }}>
+        <Typography variant="overline" color="text.secondary">الجلسة</Typography>
+        <Typography variant="h1">انتهت الجلسة</Typography>
+      </Box>
+      <Card sx={{ maxWidth: 480 }}>
+        <CardContent sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
+          <Typography variant="body1">
+            {session.group?.name} · {session.classroom?.name}
+          </Typography>
+          <Typography variant="body2" color="text.secondary">
+            هذه الجلسة لم تعد نشطة.
+          </Typography>
           <Btn variant="secondary" onClick={() => navigate('/teacher/sessions')}>
-            <Icons.ArrowLeft size={14} /> الرجوع إلى الجلسات
+            <Icons.ArrowLeft sx={{ fontSize: 14 }} /> الرجوع إلى الجلسات
           </Btn>
-        </div>
-      </div>
-    </>
+        </CardContent>
+      </Card>
+    </Box>
   );
 
   return (
-    <>
-      <div className="shell-header">
-        <div>
-          <div className="shell-subtitle">جلسة نشطة</div>
-          <h1>{session.group?.name}</h1>
-        </div>
-        <div className="shell-actions">
+    <Box>
+      {/* Page header */}
+      <Box sx={{ mb: 3, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 1.5 }}>
+        <Box>
+          <Typography variant="overline" color="text.secondary">جلسة نشطة</Typography>
+          <Typography variant="h1">{session.group?.name}</Typography>
+        </Box>
+        <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap' }}>
           <Btn variant="secondary" onClick={() => setFullscreen(true)}>
-            <Icons.Maximize size={14} /> ملء الشاشة
+            <Icons.Maximize sx={{ fontSize: 14 }} /> ملء الشاشة
           </Btn>
           {!emitterOn
             ? <Btn variant="accent" onClick={startEmit}>
-                <Icons.Volume2 size={14} /> تفعيل الصوت
+                <Icons.Volume2 sx={{ fontSize: 14 }} /> تفعيل الصوت
               </Btn>
             : <Btn variant="secondary" onClick={() => { broadcaster.stop(); setEmitterOn(false); }}>
-                <Icons.VolumeX size={14} /> كتم
+                <Icons.VolumeX sx={{ fontSize: 14 }} /> كتم
               </Btn>
           }
           <Btn variant="danger-solid" onClick={end} disabled={ending}>
-            <Icons.Square size={14} />
+            <Icons.Square sx={{ fontSize: 14 }} />
             {ending ? ar.endingDots : ar.endSession}
           </Btn>
-        </div>
-      </div>
+        </Stack>
+      </Box>
 
-      <div className="shell-body">
-        {error && <p className="form-error" style={{ marginBottom: 12 }}>{error}</p>}
+      {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
 
-        <div className="live-layout">
-          {/* QR panel */}
-          <div className={`qr-card ${qr.connected ? 'qr-card-live' : ''}`}>
-            <div className="qr-card-header">
-              {qr.connected
-                ? <Pill tone="live">مباشر</Pill>
-                : <Pill tone="neutral">جارٍ الاتصال…</Pill>
-              }
-              <span>{session.classroom?.name} · بدأ {new Date(session.startAt).toLocaleTimeString('ar-SY', { hour: '2-digit', minute: '2-digit' })}</span>
-            </div>
-
-            <div style={{ display: 'flex', gap: 24, alignItems: 'center', flexWrap: 'wrap' }}>
-              <div className="qr-canvas-wrap">
-                {qr.token
-                  ? <QRCanvas value={qr.token.qrPayload} size={240} />
-                  : <div style={{ width: 240, height: 240, background: 'var(--sa-surface)', borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--sa-fg-3)', fontSize: 13 }}>بانتظار البث…</div>
+      <Grid container spacing={3}>
+        {/* ─── QR panel ─── */}
+        <Grid size={{ xs: 12, lg: 6 }}>
+          <Card sx={{
+            border: qr.connected ? 2 : 1,
+            borderColor: qr.connected ? 'primary.main' : 'divider',
+          }}>
+            <CardContent sx={{ display: 'flex', flexDirection: 'column', gap: 2.5 }}>
+              {/* Connection header */}
+              <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center' }}>
+                {qr.connected
+                  ? <Pill tone="live">مباشر</Pill>
+                  : <Pill tone="neutral">جارٍ الاتصال…</Pill>
                 }
-              </div>
+                <Typography variant="caption" color="text.secondary">
+                  {session.classroom?.name} · بدأ {formatTime(session.startAt)}
+                </Typography>
+              </Stack>
 
-              <div style={{ flex: 1, minWidth: 180 }}>
-                <div style={{ marginBottom: 4, fontSize: 11, fontWeight: 600, color: 'var(--sa-fg-2)', textTransform: 'uppercase', letterSpacing: '.5px' }}>رمز الصوت</div>
-                <div className="text-mono" style={{ fontSize: 18, fontWeight: 600, color: 'var(--sa-fg-1)', marginBottom: 20, letterSpacing: 1 }}>
-                  {qr.token?.soundToken ?? '—'}
-                </div>
+              {/* QR + info side-by-side */}
+              <Stack direction={{ xs: 'column', sm: 'row' }} spacing={3} sx={{ alignItems: 'center' }}>
+                <Box sx={{
+                  borderRadius: 2,
+                  overflow: 'hidden',
+                  bgcolor: 'background.default',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  flexShrink: 0,
+                }}>
+                  {qr.token
+                    ? <QRCanvas value={qr.token.qrPayload} size={240} />
+                    : <Box sx={{ width: 240, height: 240, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                        <Typography variant="body2" color="text.disabled">بانتظار البث…</Typography>
+                      </Box>
+                  }
+                </Box>
 
-                <div className="qr-refresh">
-                  <div className="qr-refresh-row">
-                    <span className="qr-refresh-label">يتجدد خلال</span>
-                    <span className={`qr-timer${cntWarn ? ' warn' : ''}`}>
-                      00:{String(countdown).padStart(2, '0')}
-                    </span>
-                  </div>
-                  <div className="qr-bar">
-                    <div
-                      className={`qr-bar-fill${cntWarn ? ' warn' : ''}`}
-                      style={{ width: `${(countdown / 10) * 100}%` }}
-                    />
-                  </div>
-                </div>
+                <Box sx={{ flex: 1, minWidth: 180 }}>
+                  <Typography variant="overline" color="text.secondary">رمز الصوت</Typography>
+                  <Typography variant="h4" sx={{
+                    fontFamily: "'IBM Plex Mono', monospace",
+                    fontWeight: 700,
+                    letterSpacing: 1,
+                    mb: 2.5,
+                  }}>
+                    {qr.token?.soundToken ?? '—'}
+                  </Typography>
 
-                {/* Sound badge + settings panel */}
-                <div style={{ marginTop: 20 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                    <div className={`sound-badge${emitterOn ? '' : ' sound-muted'}`} style={{ flex: 1 }}>
-                      <div className="sound-badge-icon">
-                        {emitterOn ? <Icons.Volume2 size={16} /> : <Icons.VolumeX size={16} />}
-                      </div>
-                      <div>
-                        <div className="sound-badge-label">
-                          {emitterOn ? ar.broadcastingUltrasonic : ar.ultrasonicMuted}
-                        </div>
-                        <div className="sound-badge-sub">
-                          {emitterOn
-                            ? `غير مسموع · ${sound.carrierRange}`
-                            : ar.enableSound}
-                        </div>
-                      </div>
-                    </div>
-                    <button
-                      title={ar.speakerSettings}
-                      onClick={() => setSoundOpen((o) => !o)}
-                      style={{
-                        background: soundOpen ? 'var(--sa-primary-soft)' : 'var(--sa-glass)',
-                        border: '1px solid var(--sa-border)',
-                        borderRadius: 'var(--sa-radius-sm)',
-                        color: soundOpen ? 'var(--sa-primary)' : 'var(--sa-fg-2)',
-                        width: 32, height: 32,
-                        display: 'flex', alignItems: 'center', justifyContent: 'center',
-                        cursor: 'pointer', flexShrink: 0,
+                  {/* Countdown */}
+                  <Box sx={{ mb: 0.5 }}>
+                    <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center', mb: 0.5 }}>
+                      <Typography variant="caption" color="text.secondary">يتجدد خلال</Typography>
+                      <Typography
+                        variant="body2"
+                        sx={{
+                          fontFamily: "'IBM Plex Mono', monospace",
+                          fontWeight: 700,
+                          color: cntWarn ? 'error.main' : 'text.primary',
+                        }}
+                      >
+                        00:{String(countdown).padStart(2, '0')}
+                      </Typography>
+                    </Stack>
+                    <LinearProgress
+                      variant="determinate"
+                      value={(countdown / 10) * 100}
+                      color={cntWarn ? 'error' : 'primary'}
+                      sx={{
+                        height: 6,
+                        borderRadius: 3,
+                        bgcolor: 'rgba(27, 63, 122, 0.15)',
+                        '& .MuiLinearProgress-bar': {
+                          bgcolor: cntWarn ? undefined : '#1B3F7A',
+                        },
                       }}
-                    >
-                      <Icons.Settings size={14} />
-                    </button>
-                  </div>
+                    />
+                  </Box>
 
-                  {soundOpen && (
-                    <div style={{
-                      marginTop: 10,
-                      padding: '14px 16px',
-                      background: 'var(--sa-glass)',
-                      border: '1px solid var(--sa-border)',
-                      borderRadius: 'var(--sa-radius-md)',
-                      display: 'flex', flexDirection: 'column', gap: 12,
-                    }}>
-                      {/* Preset pills */}
-                      <div>
-                        <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--sa-fg-3)', textTransform: 'uppercase', letterSpacing: '.5px', marginBottom: 8 }}>
-                          نوع السماعة
-                        </div>
-                        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                          {sound.presets.map((p) => (
-                            <button
-                              key={p.id}
-                              onClick={() => sound.applyPreset(p.id)}
-                              style={{
-                                padding: '5px 12px',
-                                borderRadius: 'var(--sa-radius-sm)',
-                                border: '1px solid',
-                                fontSize: 12,
-                                fontWeight: 600,
-                                cursor: 'pointer',
-                                background: sound.presetId === p.id ? 'var(--sa-primary)' : 'var(--sa-surface)',
-                                borderColor: sound.presetId === p.id ? 'var(--sa-primary)' : 'var(--sa-border)',
-                                color: sound.presetId === p.id ? '#fff' : 'var(--sa-fg-2)',
-                              }}
-                            >
-                              {p.id === 'laptop' ? 'حاسوب محمول' : p.id === 'external' ? 'سماعة خارجية' : p.id === 'hifi' ? 'عالية الدقة' : p.label}
-                              <span style={{ opacity: .65, fontWeight: 400, marginLeft: 4 }}>{p.carrierRange}</span>
-                            </button>
-                          ))}
-                        </div>
-                      </div>
+                  {/* Sound badge + settings */}
+                  <Box sx={{ mt: 2.5 }}>
+                    <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+                      <Chip
+                        icon={emitterOn
+                          ? <Icons.Volume2 sx={{ fontSize: 16 }} />
+                          : <Icons.VolumeX sx={{ fontSize: 16 }} />}
+                        label={
+                          <Box>
+                            <Typography variant="caption" sx={{ fontWeight: 600, display: 'block', lineHeight: 1.3 }}>
+                              {emitterOn ? ar.broadcastingUltrasonic : ar.ultrasonicMuted}
+                            </Typography>
+                            <Typography variant="caption" color="text.secondary" sx={{ display: 'block', lineHeight: 1.3 }}>
+                              {emitterOn ? `غير مسموع · ${sound.carrierRange}` : ar.enableSound}
+                            </Typography>
+                          </Box>
+                        }
+                        variant={emitterOn ? 'filled' : 'outlined'}
+                        color={emitterOn ? 'primary' : 'default'}
+                        sx={{ height: 'auto', py: 0.75, flex: 1, justifyContent: 'flex-start', '& .MuiChip-label': { py: 0.5 } }}
+                      />
+                      <IconButton
+                        size="small"
+                        onClick={() => setSoundOpen((o) => !o)}
+                        sx={{
+                          bgcolor: soundOpen ? 'primary.light' : 'action.hover',
+                          color: soundOpen ? 'primary.dark' : 'text.secondary',
+                        }}
+                      >
+                        <Icons.Settings sx={{ fontSize: 18 }} />
+                      </IconButton>
+                    </Stack>
 
-                      {/* Volume slider */}
-                      <div>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-                          <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--sa-fg-3)', textTransform: 'uppercase', letterSpacing: '.5px' }}>
-                            مستوى الصوت
-                          </span>
-                          <span style={{ fontSize: 12, fontFamily: 'var(--sa-font-mono)', color: 'var(--sa-fg-1)' }}>
-                            {sound.volume} / 50
-                          </span>
-                        </div>
-                        <input
-                          type="range"
-                          min={1} max={50}
-                          value={sound.volume}
-                          onChange={(e) => sound.setVolume(Number(e.target.value))}
-                          style={{ width: '100%', accentColor: 'var(--sa-primary)' }}
-                        />
-                        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10, color: 'var(--sa-fg-3)', marginTop: 2 }}>
-                          <span>أهدأ (سماعات قوية)</span>
-                          <span>أعلى (سماعات ضعيفة)</span>
-                        </div>
-                      </div>
+                    <Collapse in={soundOpen}>
+                      <Card variant="outlined" sx={{ mt: 1.5, bgcolor: 'action.hover' }}>
+                        <CardContent sx={{ display: 'flex', flexDirection: 'column', gap: 2, '&:last-child': { pb: 2 } }}>
+                          {/* Preset pills */}
+                          <Box>
+                            <Typography variant="overline" color="text.secondary" sx={{ mb: 1, display: 'block' }}>
+                              نوع السماعة
+                            </Typography>
+                            <Stack direction="row" spacing={0.75} useFlexGap sx={{ flexWrap: 'wrap' }}>
+                              {sound.presets.map((p) => (
+                                <Chip
+                                  key={p.id}
+                                  label={
+                                    <>
+                                      {p.id === 'laptop' ? 'حاسوب محمول' : p.id === 'external' ? 'سماعة خارجية' : p.id === 'hifi' ? 'عالية الدقة' : p.label}
+                                      <Typography component="span" variant="caption" sx={{ opacity: 0.65, ml: 0.5 }}>
+                                        {p.carrierRange}
+                                      </Typography>
+                                    </>
+                                  }
+                                  onClick={() => sound.applyPreset(p.id)}
+                                  variant={sound.presetId === p.id ? 'filled' : 'outlined'}
+                                  color={sound.presetId === p.id ? 'primary' : 'default'}
+                                  size="small"
+                                  sx={{ fontWeight: 600 }}
+                                />
+                              ))}
+                            </Stack>
+                          </Box>
 
-                      {/* Carrier shift slider */}
-                      <div>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-                          <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--sa-fg-3)', textTransform: 'uppercase', letterSpacing: '.5px' }}>
-                            إزاحة الحامل
-                          </span>
-                          <span style={{ fontSize: 12, fontFamily: 'var(--sa-font-mono)', color: 'var(--sa-fg-1)' }}>
-                            {sound.carrierRange}
-                          </span>
-                        </div>
-                        <input
-                          type="range"
-                          min={1000} max={4000} step={500}
-                          value={sound.shiftHz}
-                          onChange={(e) => sound.setShiftHz(Number(e.target.value))}
-                          style={{ width: '100%', accentColor: 'var(--sa-primary)' }}
-                        />
-                        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10, color: 'var(--sa-fg-3)', marginTop: 2 }}>
-                          <span>توافق أعلى (سماعات الحاسوب)</span>
-                          <span>خفاء أعلى (سماعات جيدة)</span>
-                        </div>
-                      </div>
+                          {/* Volume slider */}
+                          <Box>
+                            <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center', mb: 0.5 }}>
+                              <Typography variant="overline" color="text.secondary">مستوى الصوت</Typography>
+                              <Typography variant="caption" sx={{ fontFamily: "'IBM Plex Mono', monospace" }}>
+                                {sound.volume} / 50
+                              </Typography>
+                            </Stack>
+                            <Slider
+                              min={1} max={50}
+                              value={sound.volume}
+                              onChange={(_e, v) => sound.setVolume(v as number)}
+                              size="small"
+                              color="primary"
+                            />
+                            <Stack direction="row" sx={{ justifyContent: 'space-between' }}>
+                              <Typography variant="caption" color="text.disabled">أهدأ (سماعات قوية)</Typography>
+                              <Typography variant="caption" color="text.disabled">أعلى (سماعات ضعيفة)</Typography>
+                            </Stack>
+                          </Box>
 
-                      <p style={{ margin: 0, fontSize: 11, color: 'var(--sa-fg-3)', lineHeight: 1.5 }}>
-                        تُحفظ الإعدادات تلقائياً. إذا توقفت الهواتف عن الالتقاط، خفّض الإزاحة أو ارفع الصوت.
-                      </p>
-                    </div>
-                  )}
-                </div>
-              </div>
-            </div>
-          </div>
+                          {/* Carrier shift slider */}
+                          <Box>
+                            <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center', mb: 0.5 }}>
+                              <Typography variant="overline" color="text.secondary">إزاحة الحامل</Typography>
+                              <Typography variant="caption" sx={{ fontFamily: "'IBM Plex Mono', monospace" }}>
+                                {sound.carrierRange}
+                              </Typography>
+                            </Stack>
+                            <Slider
+                              min={1000} max={4000} step={500}
+                              value={sound.shiftHz}
+                              onChange={(_e, v) => sound.setShiftHz(v as number)}
+                              size="small"
+                              color="primary"
+                            />
+                            <Stack direction="row" sx={{ justifyContent: 'space-between' }}>
+                              <Typography variant="caption" color="text.disabled">توافق أعلى (سماعات الحاسوب)</Typography>
+                              <Typography variant="caption" color="text.disabled">خفاء أعلى (سماعات جيدة)</Typography>
+                            </Stack>
+                          </Box>
 
-          {/* Attendance feed */}
-          <div className="attendance-card">
-            <div className="attendance-head">
-              <h2>الحضور</h2>
-              <span className="attendance-count">{stats.present} / {stats.total}</span>
-            </div>
-            <div className="attendance-progress">
-              <div className="attendance-progress-fill" style={{ width: `${stats.total > 0 ? (stats.present / stats.total) * 100 : 0}%` }} />
-            </div>
+                          <Typography variant="caption" color="text.disabled" sx={{ lineHeight: 1.5 }}>
+                            تُحفظ الإعدادات تلقائياً. إذا توقفت الهواتف عن الالتقاط، خفّض الإزاحة أو ارفع الصوت.
+                          </Typography>
+                        </CardContent>
+                      </Card>
+                    </Collapse>
+                  </Box>
+                </Box>
+              </Stack>
+            </CardContent>
+          </Card>
+        </Grid>
 
-            <div className="attendance-tabs">
-              <button
-                className={`attendance-tab${attendTab === 'present' ? ' active' : ''}`}
-                onClick={() => setAttendTab('present')}
+        {/* ─── Attendance feed ─── */}
+        <Grid size={{ xs: 12, lg: 6 }}>
+          <Card sx={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
+            <CardContent sx={{ display: 'flex', flexDirection: 'column', flex: 1, gap: 1.5 }}>
+              {/* Header */}
+              <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center' }}>
+                <Typography variant="h6">الحضور</Typography>
+                <Chip
+                  label={`${stats.present} / ${stats.total}`}
+                  color="primary"
+                  size="small"
+                  variant="outlined"
+                  sx={{ fontWeight: 700, fontFamily: "'IBM Plex Mono', monospace" }}
+                />
+              </Stack>
+
+              <LinearProgress
+                variant="determinate"
+                value={stats.total > 0 ? (stats.present / stats.total) * 100 : 0}
+                color="primary"
+                sx={{ height: 6, borderRadius: 3, bgcolor: 'rgba(27, 63, 122, 0.15)' }}
+              />
+
+              {/* Tabs */}
+              <ToggleButtonGroup
+                value={attendTab}
+                exclusive
+                onChange={(_e, v) => { if (v) setAttendTab(v); }}
+                size="small"
+                fullWidth
+                sx={{
+                  '& .MuiToggleButton-root': {
+                    textTransform: 'none',
+                    fontWeight: 600,
+                    fontSize: '0.78rem',
+                    py: 0.75,
+                  },
+                }}
               >
-                حاضر ({stats.present}{stats.flagged > 0 ? `+${stats.flagged}` : ''})
-              </button>
-              <button
-                className={`attendance-tab${attendTab === 'all' ? ' active' : ''}`}
-                onClick={() => setAttendTab('all')}
-              >
-                الكل ({stats.total})
-              </button>
-              <button
-                className={`attendance-tab${attendTab === 'rejected' ? ' active' : ''}`}
-                onClick={() => setAttendTab('rejected')}
-              >
-                المرفوضة ({stats.rejected})
-              </button>
-            </div>
+                <ToggleButton value="present">
+                  حاضر ({stats.present}{stats.flagged > 0 ? `+${stats.flagged}` : ''})
+                </ToggleButton>
+                <ToggleButton value="all">الكل ({stats.total})</ToggleButton>
+                <ToggleButton value="rejected">المرفوضة ({stats.rejected})</ToggleButton>
+              </ToggleButtonGroup>
 
-            <div className="student-list">
-              {attendTab === 'rejected'
-                ? live.rejected.length === 0
-                  ? <p className="text-muted" style={{ paddingTop: 8, fontSize: 13 }}>لا توجد محاولات مرفوضة.</p>
-                  : live.rejected.map((r, i) => (
-                    <div key={`${r.studentId}-${i}`} className="student-row row-rejected">
-                      <Avatar name={r.fullName} size={30} />
-                      <div style={{ flex: 1, minWidth: 0 }}>
-                        <div className="student-name">{r.fullName}</div>
-                        <div className="student-meta">
-                          {new Date(r.timestamp).toLocaleTimeString('ar-SY', { hour: '2-digit', minute: '2-digit' })}
-                          {' · '}{r.universityNumber}
-                        </div>
-                        <div className="reason-tag">{r.code} — {r.reason}</div>
-                      </div>
-                    </div>
-                  ))
-                : visibleRecords.length === 0
-                  ? <p className="text-muted" style={{ paddingTop: 8, fontSize: 13 }}>بانتظار تسجيل الطلاب…</p>
-                  : visibleRecords
+              {/* Student list */}
+              <Box sx={{ flex: 1, overflow: 'auto', maxHeight: { xs: 400, lg: 500 } }}>
+                {attendTab === 'rejected' ? (
+                  live.rejected.length === 0 ? (
+                    <Typography variant="body2" color="text.secondary" sx={{ pt: 1 }}>
+                      لا توجد محاولات مرفوضة.
+                    </Typography>
+                  ) : (
+                    <List dense disablePadding>
+                      {live.rejected.map((r, i) => (
+                        <ListItem
+                          key={`${r.studentId}-${i}`}
+                          sx={{
+                            borderRadius: 2,
+                            mb: 0.5,
+                            bgcolor: 'error.light',
+                            px: 1.5,
+                            alignItems: 'flex-start',
+                          }}
+                        >
+                          <ListItemAvatar sx={{ minWidth: 42 }}>
+                            <Avatar name={r.fullName} size={30} />
+                          </ListItemAvatar>
+                          <ListItemText
+                            primary={r.fullName}
+                            secondary={
+                              <>
+                                <Typography component="span" variant="caption" color="text.secondary">
+                                  {formatTime(r.submittedAt)}
+                                  {' · '}{r.universityNumber}
+                                </Typography>
+                                <br />
+                                <Chip
+                                  label={`${r.code} — ${r.reason}`}
+                                  size="small"
+                                  color="error"
+                                  variant="outlined"
+                                  sx={{ mt: 0.5, fontSize: '0.7rem', height: 22 }}
+                                />
+                              </>
+                            }
+                            slotProps={{
+                              primary: { variant: 'body2', sx: { fontWeight: 600 } },
+                            }}
+                          />
+                        </ListItem>
+                      ))}
+                    </List>
+                  )
+                ) : visibleRecords.length === 0 ? (
+                  <Typography variant="body2" color="text.secondary" sx={{ pt: 1 }}>
+                    بانتظار تسجيل الطلاب…
+                  </Typography>
+                ) : (
+                  <List dense disablePadding>
+                    {visibleRecords
                       .slice()
                       .sort((a, b) => b.submittedAt.localeCompare(a.submittedAt))
                       .map((r) => (
-                        <div key={r.id} className={`student-row${r.status === 'FLAGGED' ? ' row-flagged' : ''}`}>
-                          <Avatar name={r.fullName} size={30} />
-                          <div style={{ flex: 1, minWidth: 0 }}>
-                            <div className="student-name">{r.fullName}</div>
-                            <div className="student-meta">
-                              {new Date(r.submittedAt).toLocaleTimeString('ar-SY', { hour: '2-digit', minute: '2-digit' })}
-                              {' · '}
-                              {r.qrValid ? '✓QR' : '✗QR'}
-                              {' '}
-                              {r.soundValid ? '✓Sound' : '✗Sound'}
-                              {typeof r.distanceMeters === 'number' && ` · ${Math.round(r.distanceMeters)}m`}
-                            </div>
-                            {r.reason && <div className="reason-tag reason-tag-flag">{r.reason}</div>}
-                          </div>
-                          <Score value={r.verificationScore} />
-                        </div>
-                      ))
-              }
-            </div>
-          </div>
-        </div>
-      </div>
+                        <ListItem
+                          key={r.id}
+                          sx={{
+                            borderRadius: 2,
+                            mb: 0.5,
+                            bgcolor: r.status === 'FLAGGED' ? 'warning.light' : 'transparent',
+                            px: 1.5,
+                          }}
+                          secondaryAction={<Score value={r.verificationScore} />}
+                        >
+                          <ListItemAvatar sx={{ minWidth: 42 }}>
+                            <Avatar name={r.fullName} size={30} />
+                          </ListItemAvatar>
+                          <ListItemText
+                            primary={r.fullName}
+                            secondary={
+                              <>
+                                {formatTime(r.submittedAt)}
+                                {' · '}
+                                {r.qrValid ? '✓QR' : '✗QR'}
+                                {' '}
+                                {r.soundValid ? '✓Sound' : '✗Sound'}
+                                {typeof r.distanceMeters === 'number' && ` · ${Math.round(r.distanceMeters)}m`}
+                                {r.reason && (
+                                  <>
+                                    <br />
+                                    <Chip
+                                      label={r.reason}
+                                      size="small"
+                                      color="warning"
+                                      variant="outlined"
+                                      sx={{ mt: 0.5, fontSize: '0.7rem', height: 22 }}
+                                    />
+                                  </>
+                                )}
+                              </>
+                            }
+                            slotProps={{
+                              primary: { variant: 'body2', sx: { fontWeight: 600 } },
+                              secondary: { variant: 'caption' },
+                            }}
+                          />
+                        </ListItem>
+                      ))}
+                  </List>
+                )}
+              </Box>
+            </CardContent>
+          </Card>
+        </Grid>
+      </Grid>
 
-      {fullscreen && qr.token && (
-        <div className="qr-fullscreen">
-          <button className="qr-fullscreen-close" onClick={() => setFullscreen(false)}>✕ خروج</button>
-          <div className="qr-fullscreen-canvas">
-            <QRCanvas value={qr.token.qrPayload} size={560} />
-          </div>
-          <div className={`qr-fullscreen-timer${cntWarn ? ' warn' : ''}`}>
-            00:{String(countdown).padStart(2, '0')}
-          </div>
-          <div className="qr-fullscreen-token">{qr.token.soundToken}</div>
-          <div style={{ fontSize: 13, opacity: .7 }}>
-            {session.group?.name} · {session.classroom?.name} · {emitterOn ? 'بث الصوت مفعل' : 'الصوت مكتوم'}
-          </div>
-        </div>
-      )}
-    </>
+      {/* ─── Fullscreen QR Dialog ─── */}
+      <Dialog
+        open={fullscreen && !!qr.token}
+        onClose={() => setFullscreen(false)}
+        fullScreen
+        slotProps={{
+          paper: {
+            sx: {
+              bgcolor: 'background.default',
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 3,
+            },
+          },
+        }}
+      >
+        <IconButton
+          onClick={() => setFullscreen(false)}
+          sx={{ position: 'absolute', top: 16, right: 16 }}
+        >
+          <Icons.X sx={{ fontSize: 28 }} />
+        </IconButton>
+
+        {qr.token && (
+          <>
+            <Box sx={{ borderRadius: 3, overflow: 'hidden', bgcolor: 'background.paper', p: 2 }}>
+              <QRCanvas value={qr.token.qrPayload} size={560} />
+            </Box>
+            <Typography
+              variant="h2"
+              sx={{
+                fontFamily: "'IBM Plex Mono', monospace",
+                fontWeight: 700,
+                color: cntWarn ? 'error.main' : 'text.primary',
+              }}
+            >
+              00:{String(countdown).padStart(2, '0')}
+            </Typography>
+            <Typography
+              variant="h3"
+              sx={{ fontFamily: "'IBM Plex Mono', monospace", letterSpacing: 2 }}
+            >
+              {qr.token.soundToken}
+            </Typography>
+            <Typography variant="body2" color="text.secondary">
+              {session.group?.name} · {session.classroom?.name} · {emitterOn ? 'بث الصوت مفعل' : 'الصوت مكتوم'}
+            </Typography>
+          </>
+        )}
+      </Dialog>
+    </Box>
   );
 }

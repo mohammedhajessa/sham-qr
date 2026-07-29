@@ -1,4 +1,13 @@
 import { useEffect, useState } from 'react';
+import Box from '@mui/material/Box';
+import Typography from '@mui/material/Typography';
+import Grid from '@mui/material/Grid';
+import Card from '@mui/material/Card';
+import CardContent from '@mui/material/CardContent';
+import List from '@mui/material/List';
+import ListItem from '@mui/material/ListItem';
+import ListItemText from '@mui/material/ListItemText';
+import Alert from '@mui/material/Alert';
 import { StatCard, Pill } from '../../components/ui.js';
 import AttendanceTrendChart, { type TrendPoint } from '../../components/AttendanceTrendChart.js';
 import * as Icons from '../../components/Icons.js';
@@ -10,14 +19,15 @@ import {
   type AuditEntry,
 } from '../../lib/api/stats.js';
 import ar from '../../lib/ar.js';
+import { formatDateTime } from '../../lib/formatDate.js';
 
 function actionColor(action: string): string {
-  if (action.startsWith('auth.login.fail') || action.includes('reject')) return 'var(--sa-danger)';
-  if (action.startsWith('attendance')) return 'var(--sa-success)';
-  if (action.startsWith('admin.users')) return 'var(--sa-primary)';
-  if (action.startsWith('admin.students')) return 'var(--sa-accent)';
-  if (action.startsWith('session')) return 'var(--sa-warning)';
-  return 'var(--sa-fg-3)';
+  if (action.startsWith('auth.login.fail') || action.includes('reject')) return 'error.main';
+  if (action.startsWith('attendance')) return 'success.main';
+  if (action.startsWith('admin.users')) return 'primary.main';
+  if (action.startsWith('admin.students')) return 'secondary.main';
+  if (action.startsWith('session')) return 'warning.main';
+  return 'text.disabled';
 }
 
 export default function DashboardPage() {
@@ -27,12 +37,12 @@ export default function DashboardPage() {
   const [err, setErr] = useState<string | null>(null);
 
   const STAT_ICONS = [
-    { label: ar.dashboard.totalStudents,  icon: Icons.GraduationCap, key: 'totalStudents' as const,    bg: 'var(--sa-accent-soft)',   color: 'var(--sa-accent)' },
-    { label: ar.dashboard.totalTeachers,  icon: Icons.Users,         key: 'totalTeachers' as const,    bg: 'var(--sa-primary-soft)',  color: 'var(--sa-primary)' },
-    { label: ar.nav.classrooms,           icon: Icons.Building,      key: 'totalClassrooms' as const,  bg: 'var(--sa-warning-soft)',  color: 'var(--sa-warning)' },
-    { label: ar.dashboard.totalGroups,    icon: Icons.Layers,        key: 'totalGroups' as const,      bg: 'var(--sa-success-soft)',  color: 'var(--sa-success)' },
-    { label: 'جلسات اليوم',               icon: Icons.Activity,      key: 'sessionsToday' as const,    bg: 'var(--sa-accent-soft)',   color: 'var(--sa-accent)' },
-    { label: 'متوسط الحضور',              icon: Icons.TrendingUp,    key: 'avgAttendancePct' as const, bg: 'var(--sa-success-soft)',  color: 'var(--sa-success)' },
+    { label: ar.dashboard.totalStudents,  icon: Icons.GraduationCap, key: 'totalStudents' as const,    iconBg: 'secondary.light', iconColor: 'secondary.dark' },
+    { label: ar.dashboard.totalTeachers,  icon: Icons.Users,         key: 'totalTeachers' as const,    iconBg: 'primary.light',   iconColor: 'primary.dark' },
+    { label: ar.nav.classrooms,           icon: Icons.Building,      key: 'totalClassrooms' as const,  iconBg: 'warning.light',   iconColor: 'warning.dark' },
+    { label: ar.dashboard.totalGroups,    icon: Icons.Layers,        key: 'totalGroups' as const,      iconBg: 'success.light',   iconColor: 'success.dark' },
+    { label: 'جلسات اليوم',               icon: Icons.Activity,      key: 'sessionsToday' as const,    iconBg: 'secondary.light', iconColor: 'secondary.dark' },
+    { label: 'متوسط الحضور',              icon: Icons.TrendingUp,    key: 'avgAttendancePct' as const, iconBg: 'success.light',   iconColor: 'success.dark' },
   ];
 
   useEffect(() => {
@@ -50,87 +60,100 @@ export default function DashboardPage() {
 
   return (
     <>
-      <div className="shell-header">
-        <div>
-          <div className="shell-subtitle">نظرة عامة</div>
-          <h1>{ar.dashboard.title}</h1>
-        </div>
+      <Box sx={{ mb: 3, display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 2 }}>
+        <Box>
+          <Typography variant="overline" color="text.secondary">نظرة عامة</Typography>
+          <Typography variant="h1">{ar.dashboard.title}</Typography>
+        </Box>
         {overview && overview.activeSessions > 0 && (
           <Pill tone="live">
-            <Icons.Radio size={11} style={{ marginLeft: 4 }} />
+            <Icons.Radio sx={{ fontSize: 11, ml: 0.5 }} />
             {overview.activeSessions} جلسة مباشرة
           </Pill>
         )}
-      </div>
+      </Box>
 
-      <div className="shell-body">
-        {err && <p className="form-error">{err}</p>}
+      <Box>
+        {err && <Alert severity="error" sx={{ mb: 2 }}>{err}</Alert>}
 
-        {/* Stat grid */}
-        <div className="stat-grid">
-          {STAT_ICONS.map(({ label, icon: Icon, key, bg, color }) => {
+        <Grid container spacing={2} sx={{ mb: 3 }}>
+          {STAT_ICONS.map(({ label, icon: Icon, key, iconBg, iconColor }) => {
             const raw = overview?.[key] ?? null;
             const value = key === 'avgAttendancePct' && raw !== null ? `${raw}%` : raw ?? '—';
             const tone = key === 'avgAttendancePct'
               ? (raw !== null && (raw as number) >= 80 ? 'up' : 'down')
               : undefined;
             return (
-              <div key={label} className="stat-card">
-                <div className="stat-card-header">
-                  <span className="stat-card-label">{label}</span>
-                  <div className="stat-card-icon" style={{ background: bg, color }}>
-                    <Icon size={15} />
-                  </div>
-                </div>
-                <div className="stat-card-value">{value}</div>
-                {tone && (
-                  <div className={`stat-card-delta stat-delta-${tone}`}>
-                    {tone === 'up' ? '↑ جيد' : '↓ يحتاج متابعة'}
-                  </div>
-                )}
-              </div>
+              <Grid key={label} size={{ xs: 12, sm: 6, md: 4, lg: 2 }}>
+                <StatCard
+                  label={label}
+                  value={value}
+                  delta={tone ? (tone === 'up' ? '↑ جيد' : '↓ يحتاج متابعة') : undefined}
+                  tone={tone}
+                  icon={<Icon sx={{ fontSize: 15 }} />}
+                  iconBg={iconBg}
+                  iconColor={iconColor}
+                />
+              </Grid>
             );
           })}
-        </div>
+        </Grid>
 
-        <div className="dashboard-grid">
-          {/* Trend chart */}
-          <div className="sa-card">
-            <div className="section-title">
-              <div className="section-title-icon accent"><Icons.BarChart size={14} /></div>
-              الحضور — آخر 14 يوماً
-            </div>
-            <AttendanceTrendChart data={trend} />
-          </div>
+        <Grid container spacing={3}>
+          <Grid size={{ xs: 12, md: 7 }}>
+            <Card>
+              <CardContent>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 2 }}>
+                  <Box sx={{ width: 28, height: 28, borderRadius: 1, bgcolor: 'secondary.light', color: 'secondary.dark', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                    <Icons.BarChart sx={{ fontSize: 14 }} />
+                  </Box>
+                  <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>الحضور — آخر 14 يوماً</Typography>
+                </Box>
+                <AttendanceTrendChart data={trend} />
+              </CardContent>
+            </Card>
+          </Grid>
 
-          {/* Activity feed */}
-          <div className="sa-card">
-            <div className="section-title">
-              <div className="section-title-icon"><Icons.Activity size={14} /></div>
-              النشاط الأخير
-            </div>
-            {audit.length === 0
-              ? (
-                <div className="empty-state" style={{ padding: '32px 16px' }}>
-                  <div className="empty-state-icon"><Icons.FileText size={22} /></div>
-                  <div className="empty-state-title">لا يوجد نشاط حتى الآن</div>
-                </div>
-              )
-              : audit.map((a) => (
-                <div key={a.id} className="activity-item">
-                  <div className="activity-dot" style={{ background: actionColor(a.action) }} />
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div className="activity-action">{a.action.replace(/\./g, ' › ')}</div>
-                    <div className="activity-meta">
-                      {a.resource ? `${a.resource} · ` : ''}{new Date(a.createdAt).toLocaleString()}
-                    </div>
-                  </div>
-                </div>
-              ))
-            }
-          </div>
-        </div>
-      </div>
+          <Grid size={{ xs: 12, md: 5 }}>
+            <Card>
+              <CardContent>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 2 }}>
+                  <Box sx={{ width: 28, height: 28, borderRadius: 1, bgcolor: 'action.hover', color: 'text.secondary', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                    <Icons.Activity sx={{ fontSize: 14 }} />
+                  </Box>
+                  <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>النشاط الأخير</Typography>
+                </Box>
+                {audit.length === 0 ? (
+                  <Box sx={{ textAlign: 'center', py: 4 }}>
+                    <Icons.FileText sx={{ fontSize: 32, color: 'text.disabled', mb: 1 }} />
+                    <Typography color="text.secondary">لا يوجد نشاط حتى الآن</Typography>
+                  </Box>
+                ) : (
+                  <List disablePadding>
+                    {audit.map((a) => (
+                      <ListItem key={a.id} sx={{ px: 0, gap: 1.5, alignItems: 'flex-start' }}>
+                        <Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: actionColor(a.action), mt: 0.8, flexShrink: 0 }} />
+                        <ListItemText
+                          primary={
+                            <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                              {a.action.replace(/\./g, ' › ')}
+                            </Typography>
+                          }
+                          secondary={
+                            <Typography variant="caption" color="text.secondary">
+                              {a.resource ? `${a.resource} · ` : ''}{formatDateTime(a.createdAt)}
+                            </Typography>
+                          }
+                        />
+                      </ListItem>
+                    ))}
+                  </List>
+                )}
+              </CardContent>
+            </Card>
+          </Grid>
+        </Grid>
+      </Box>
     </>
   );
 }

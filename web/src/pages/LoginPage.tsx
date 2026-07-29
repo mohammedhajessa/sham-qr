@@ -4,11 +4,23 @@ import { login } from '../lib/api/auth.js';
 import { authActions } from '../store/authSlice.js';
 import { useAppDispatch, useAppSelector } from '../store/hooks.js';
 import { ApiError } from '../lib/api/client.js';
-import { Btn } from '../components/ui.js';
-import { useTheme } from '../hooks/useTheme.js';
+import { useTheme as useAppTheme } from '../hooks/useTheme.js';
+import { useTheme } from '@mui/material/styles';
 import * as Icons from '../components/Icons.js';
 import shamUrl from '../assets/sham.jpg';
 import ar from '../lib/ar.js';
+
+import Box from '@mui/material/Box';
+import Card from '@mui/material/Card';
+import CardContent from '@mui/material/CardContent';
+import TextField from '@mui/material/TextField';
+import Button from '@mui/material/Button';
+import Typography from '@mui/material/Typography';
+import MuiAvatar from '@mui/material/Avatar';
+import ToggleButton from '@mui/material/ToggleButton';
+import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
+import Alert from '@mui/material/Alert';
+import CircularProgress from '@mui/material/CircularProgress';
 
 const THEME_OPTIONS = [
   { mode: 'light'  as const, Icon: Icons.Sun,     label: 'Light'  },
@@ -23,7 +35,8 @@ export default function LoginPage() {
   const [email, setEmail] = useState('altawel@university.edu');
   const [password, setPassword] = useState('password123');
   const [error, setError] = useState<string | null>(null);
-  const { mode, change } = useTheme();
+  const { mode, change } = useAppTheme();
+  const theme = useTheme();
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -40,79 +53,179 @@ export default function LoginPage() {
     }
   };
 
+  const isDark = theme.palette.mode === 'dark';
+
   return (
-    <div className="login-screen">
-      {/* Theme switcher — top right */}
-      <div style={{
-        position: 'absolute', top: 20, right: 20,
-        display: 'flex', gap: 4,
-        background: 'rgba(255,255,255,0.15)',
-        borderRadius: 999, padding: 4,
-        backdropFilter: 'blur(8px)',
-      }}>
+    <Box
+      sx={{
+        minHeight: '100vh',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        position: 'relative',
+        background: isDark
+          ? 'linear-gradient(135deg, #0d1f3d 0%, #0a3d3b 100%)'
+          : 'linear-gradient(135deg, #1B3F7A 0%, #0EA5A0 100%)',
+        p: 2,
+      }}
+    >
+      {/* Theme switcher — top end (mirrors with RTL/LTR) */}
+      <ToggleButtonGroup
+        value={mode}
+        exclusive
+        onChange={(_e, val) => val && change(val)}
+        size="small"
+        sx={{
+          position: 'absolute',
+          top: 20,
+          insetInlineEnd: 20,
+          bgcolor: 'rgba(255,255,255,0.12)',
+          backdropFilter: 'blur(8px)',
+          borderRadius: 999,
+          '& .MuiToggleButton-root': {
+            border: 'none',
+            borderRadius: '999px !important',
+            width: 36,
+            height: 36,
+            color: 'rgba(255,255,255,0.75)',
+            transition: 'background 150ms, color 150ms',
+            '&.Mui-selected': {
+              bgcolor: 'rgba(255,255,255,0.9)',
+              color: '#1B3F7A',
+              '&:hover': {
+                bgcolor: 'rgba(255,255,255,0.95)',
+              },
+            },
+            '&:hover': {
+              bgcolor: 'rgba(255,255,255,0.18)',
+            },
+          },
+        }}
+      >
         {THEME_OPTIONS.map(({ mode: m, Icon, label }) => (
-          <button
-            key={m}
-            onClick={() => change(m)}
-            title={label}
-            aria-label={`${label} theme`}
-            style={{
-              display: 'flex', alignItems: 'center', justifyContent: 'center',
-              width: 34, height: 34, borderRadius: 999, border: 'none',
-              cursor: 'pointer',
-              background: mode === m ? 'rgba(255,255,255,0.9)' : 'transparent',
-              color: mode === m ? '#1B3A5C' : 'rgba(255,255,255,0.8)',
-              transition: 'background 150ms, color 150ms',
-            }}
-          >
-            <Icon size={15} />
-          </button>
+          <ToggleButton key={m} value={m} aria-label={`${label} theme`}>
+            <Icon sx={{ fontSize: 16 }} />
+          </ToggleButton>
         ))}
-      </div>
+      </ToggleButtonGroup>
 
-      <form className="login-card" onSubmit={submit}>
-        {/* Logo */}
-        <div className="login-logo-wrap">
-          <div className="login-logo-ring">
-            <div className="login-logo-inner">
-              <img src={shamUrl} alt="Sham University" />
-            </div>
-          </div>
-          <div className="login-inst">{ar.appName}</div>
-          <div className="login-univ">جامعة الشام العالمية</div>
-        </div>
+      {/* Login card */}
+      <Card
+        component="form"
+        onSubmit={submit}
+        sx={{
+          width: '100%',
+          maxWidth: 420,
+          borderRadius: '24px',
+          bgcolor: 'background.paper',
+          boxShadow: isDark
+            ? '0 8px 40px rgba(0,0,0,0.5)'
+            : '0 8px 40px rgba(0,0,0,0.25)',
+          border: isDark
+            ? '1px solid rgba(255,255,255,0.06)'
+            : 'none',
+        }}
+      >
+        <CardContent sx={{ p: '40px !important' }}>
+          {/* Logo + branding */}
+          <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', mb: 4 }}>
+            <MuiAvatar
+              src={shamUrl}
+              alt="Sham University"
+              sx={{
+                width: 88,
+                height: 88,
+                mb: 2,
+                border: `3px solid ${theme.palette.primary.main}`,
+                boxShadow: `0 0 0 4px ${isDark ? 'rgba(14,165,160,0.15)' : 'rgba(27,63,122,0.10)'}`,
+              }}
+            />
+            <Typography
+              variant="h2"
+              sx={{
+                color: 'text.primary',
+                fontWeight: 700,
+                textAlign: 'center',
+                mb: 0.5,
+              }}
+            >
+              {ar.appName}
+            </Typography>
+            <Typography
+              variant="body2"
+              sx={{
+                color: 'text.secondary',
+                textAlign: 'center',
+                letterSpacing: '0.3px',
+              }}
+            >
+              جامعة الشام العالمية
+            </Typography>
+          </Box>
 
-        <div className="form-field">
-          <label className="form-label">{ar.login.email}</label>
-          <input
+          {/* Email field */}
+          <TextField
+            label={ar.login.email}
             type="email"
-            className="form-input"
             autoComplete="username"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             required
+            fullWidth
+            sx={{ mb: 2 }}
           />
-        </div>
-        <div className="form-field" style={{ marginBottom: 20 }}>
-          <label className="form-label">{ar.login.password}</label>
-          <input
+
+          {/* Password field */}
+          <TextField
+            label={ar.login.password}
             type="password"
-            className="form-input"
             autoComplete="current-password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             required
+            fullWidth
+            sx={{ mb: 3 }}
           />
-        </div>
 
-        <Btn type="submit" variant="primary" full disabled={status === 'loading'}>
-          {status === 'loading' ? ar.login.submitting : ar.login.submit}
-        </Btn>
-        {error && <p className="form-error">{error}</p>}
-        <p className="login-hint">
-          حساب المدرّس التجريبي: altawel@university.edu · password123
-        </p>
-      </form>
-    </div>
+          {/* Submit button */}
+          <Button
+            type="submit"
+            variant="contained"
+            fullWidth
+            disabled={status === 'loading'}
+            sx={{
+              minHeight: 48,
+              fontSize: '0.95rem',
+              mb: 2,
+            }}
+          >
+            {status === 'loading' ? (
+              <CircularProgress size={22} color="inherit" sx={{ marginInlineEnd: 1 }} />
+            ) : null}
+            {status === 'loading' ? ar.login.submitting : ar.login.submit}
+          </Button>
+
+          {/* Error */}
+          {error && (
+            <Alert severity="error" sx={{ mb: 2 }}>
+              {error}
+            </Alert>
+          )}
+
+          {/* Demo hint */}
+          <Typography
+            variant="caption"
+            sx={{
+              display: 'block',
+              textAlign: 'center',
+              color: 'text.secondary',
+              mt: 1,
+              lineHeight: 1.6,
+            }}
+          >
+          </Typography>
+        </CardContent>
+      </Card>
+    </Box>
   );
 }
