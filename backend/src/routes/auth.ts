@@ -14,6 +14,7 @@ import {
 } from '../services/auth.js';
 import { requireAuth } from '../middleware/auth.js';
 import { getProfileSummary } from '../services/profileSummary.js';
+import { env } from '../lib/env.js';
 
 const router = Router();
 
@@ -40,7 +41,7 @@ const REFRESH_COOKIE = 'sa_refresh';
 const REFRESH_COOKIE_OPTS = {
   httpOnly: true,
   sameSite: 'lax' as const,
-  secure: process.env.NODE_ENV === 'production',
+  secure: env.NODE_ENV === 'production',
   path: '/auth',
   maxAge: 7 * 24 * 60 * 60 * 1000,
 };
@@ -108,6 +109,13 @@ router.post('/refresh', async (req, res, next) => {
     const payload = verifyRefreshToken(token);
     const user = await prisma.user.findUnique({ where: { id: payload.sub } });
     if (!user) throw unauthorized('User no longer exists');
+    if (
+      user.passwordChangedAt &&
+      typeof payload.iat === 'number' &&
+      payload.iat * 1000 < user.passwordChangedAt.getTime()
+    ) {
+      throw unauthorized('Refresh token is no longer valid');
+    }
     const access = signAccessToken({
       sub: user.id,
       role: user.role as Role,

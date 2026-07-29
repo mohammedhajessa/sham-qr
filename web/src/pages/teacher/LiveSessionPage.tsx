@@ -463,7 +463,7 @@ export default function LiveSessionPage() {
                             secondary={
                               <>
                                 <Typography component="span" variant="caption" color="text.secondary">
-                                  {formatTime(r.timestamp)}
+                                  {formatTime(r.submittedAt)}
                                   {' · '}{r.universityNumber}
                                 </Typography>
                                 <br />

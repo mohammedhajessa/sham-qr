@@ -99,7 +99,7 @@ export interface RejectedAttempt {
   universityNumber: string;
   reason: string;
   code: string;
-  timestamp: string;
+  submittedAt: string;
 }
 
 // Server-Sent-Event payloads
@@ -117,7 +117,7 @@ export interface LiveAttendanceEvent {
 
 export interface LiveRejectedEvent {
   type: 'rejected';
-  rejection: RejectedAttempt;
+  attempt: RejectedAttempt;
 }
 
 export interface LiveEndedEvent {
