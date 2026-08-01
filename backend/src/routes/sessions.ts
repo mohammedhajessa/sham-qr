@@ -19,6 +19,11 @@ const createSchema = z.object({
   startAt: z.string().datetime().optional(),
 });
 
+const updateAttendanceStatusSchema = z.object({
+  status: z.enum(['PRESENT', 'FLAGGED', 'ABSENT']),
+  reason: z.string().trim().min(1).max(500).optional(),
+});
+
 // List sessions the caller can see.
 router.get('/', async (req, res, next) => {
   try {
@@ -114,10 +119,11 @@ router.post('/:id/end', async (req, res, next) => {
           studentId,
           qrValid: false,
           soundValid: false,
+          geofenceValid: false,
           verificationScore: 0,
           deviceFingerprint: '',
           status: 'ABSENT',
-          reason: 'No submission before session end',
+          reason: 'لم يتم التسجيل قبل انتهاء الجلسة',
         })),
       });
     }
@@ -214,6 +220,39 @@ router.get('/:id', async (req, res, next) => {
       }),
     ]);
     res.json({ ...full, records: records.map(formatRecord) });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.patch('/:id/records/:recordId/status', async (req, res, next) => {
+  try {
+    const session = await loadOwned(req.params.id, req.user!);
+    const payload = updateAttendanceStatusSchema.parse(req.body);
+    const existing = await prisma.attendanceRecord.findFirst({
+      where: { id: req.params.recordId, sessionId: session.id },
+      include: { student: { include: { user: true } } },
+    });
+    if (!existing) throw notFound('Attendance record not found');
+
+    const customReason = payload.reason?.trim();
+    const autoReason =
+      payload.status === 'FLAGGED'
+        ? 'تم تعديل الحالة يدوياً بواسطة المدرّس (مشروط)'
+        : payload.status === 'PRESENT'
+          ? 'تم تعديل الحالة يدوياً بواسطة المدرّس (حاضر)'
+          : 'تم تعديل الحالة يدوياً بواسطة المدرّس (غائب)';
+
+    const updated = await prisma.attendanceRecord.update({
+      where: { id: existing.id },
+      data: {
+        status: payload.status,
+        reason: customReason || autoReason,
+      },
+      include: { student: { include: { user: true } } },
+    });
+
+    res.json(formatRecord(updated));
   } catch (err) {
     next(err);
   }

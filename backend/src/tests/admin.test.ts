@@ -96,9 +96,9 @@ describe('admin — students CRUD', () => {
     const res = await request(app)
       .post('/admin/students')
       .set('Authorization', `Bearer ${adminToken}`)
-      .send({ studentNo: 'TEST001', fullName: 'Test Student', email: 'teststudent@university.edu', password: 'pass123' });
+      .send({ universityNumber: 'TEST001', fullName: 'Test Student', email: 'teststudent@university.edu', password: 'pass123' });
     expect(res.status).toBe(201);
-    expect(res.body.studentNo).toBe('TEST001');
+    expect(res.body.universityNumber).toBe('TEST001');
     createdStudentId = res.body.id;
   });
 
@@ -167,9 +167,11 @@ describe('admin — groups CRUD', () => {
   it('GET /admin/groups returns array', async () => {
     const res = await request(app).get('/admin/groups').set('Authorization', `Bearer ${adminToken}`);
     expect(res.status).toBe(200);
-    expect(Array.isArray(res.body)).toBe(true);
+    // Groups are paginated: route returns { data, total, page, limit, pages }
+    expect(Array.isArray(res.body.data)).toBe(true);
   });
 });
+
 
 describe('admin — stats', () => {
   it('GET /admin/stats/overview returns stat shape', async () => {
