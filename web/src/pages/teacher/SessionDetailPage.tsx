@@ -6,18 +6,79 @@ import Grid from '@mui/material/Grid';
 import Card from '@mui/material/Card';
 import CardContent from '@mui/material/CardContent';
 import Stack from '@mui/material/Stack';
-import { getSession } from '../../lib/api/sessions.js';
+import TextField from '@mui/material/TextField';
+import MenuItem from '@mui/material/MenuItem';
+import Chip from '@mui/material/Chip';
+import { getSession, updateAttendanceStatus } from '../../lib/api/sessions.js';
 import type { SessionDetail } from '../../lib/api/types.js';
 import { Avatar, Btn, Score, Spinner, statusPill, StatCard } from '../../components/ui.js';
 import DataTable, { type Column } from '../../components/DataTable.js';
 import * as Icons from '../../components/Icons.js';
 import ar from '../../lib/ar.js';
 import { formatDateTime, formatTime } from '../../lib/formatDate.js';
+import { useToast } from '../../hooks/useToast.js';
+
+function VerifyChip({ ok, label }: { ok: boolean; label: string }) {
+  return (
+    <Chip
+      size="small"
+      label={label}
+      icon={ok ? <Icons.CheckCircle sx={{ fontSize: 14 }} /> : <Icons.X sx={{ fontSize: 14 }} />}
+      sx={{
+        height: 26,
+        fontWeight: 600,
+        fontSize: '0.72rem',
+        borderRadius: '9999px',
+        bgcolor: ok ? 'success.light' : 'error.light',
+        color: ok ? 'success.dark' : 'error.dark',
+        '& .MuiChip-icon': {
+          color: 'inherit',
+          ml: 0.75,
+          mr: -0.25,
+        },
+      }}
+    />
+  );
+}
+
+function attendanceReasonAr(r: {
+  reason: string | null;
+  qrValid: boolean;
+  soundValid: boolean;
+  geofenceValid?: boolean | null;
+  distanceMeters?: number | null;
+}): string {
+  const stored = r.reason?.trim() ?? '';
+  if (stored.includes('تعديل') || stored.includes('يدويا')) return stored;
+
+  if (stored.startsWith('SOUND_MISSING') || (!r.soundValid && r.qrValid)) {
+    return 'فشل التحقق من الصوت';
+  }
+  if (!r.qrValid && !r.soundValid) return 'فشل التحقق من QR والصوت';
+  if (!r.qrValid) return 'فشل التحقق من رمز QR';
+  if (!r.soundValid) return 'فشل التحقق من الصوت';
+
+  if (stored.startsWith('GEOFENCE_MISS')) {
+    if (typeof r.distanceMeters === 'number') {
+      return `خارج نطاق القاعة (${Math.round(r.distanceMeters)} م)`;
+    }
+    return 'خارج نطاق القاعة (لا توجد إحداثيات)';
+  }
+  if (stored === 'No submission before session end') {
+    return 'لم يتم التسجيل قبل انتهاء الجلسة';
+  }
+  if (stored) return stored;
+  if (r.qrValid && r.soundValid) return 'تم التحقق من QR والصوت بنجاح';
+  return '';
+}
 
 export default function SessionDetailPage() {
   const { id } = useParams<{ id: string }>();
   const [session, setSession] = useState<SessionDetail | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const [draftStatus, setDraftStatus] = useState<Record<string, 'PRESENT' | 'FLAGGED' | 'ABSENT'>>({});
+  const [savingId, setSavingId] = useState<string | null>(null);
+  const toast = useToast();
 
   useEffect(() => {
     if (!id) return;
@@ -43,6 +104,35 @@ export default function SessionDetailPage() {
   };
 
   type RecordRow = SessionDetail['records'][number];
+
+  const getTargetStatus = (r: RecordRow) =>
+    draftStatus[r.id] ?? (r.status === 'PRESENT' || r.status === 'FLAGGED' || r.status === 'ABSENT' ? r.status : 'ABSENT');
+
+  const saveStatus = async (row: RecordRow) => {
+    if (!id) return;
+    const next = getTargetStatus(row);
+    if (next === row.status) return;
+    setSavingId(row.id);
+    try {
+      const updated = await updateAttendanceStatus(id, row.id, next);
+      setSession((prev) => {
+        if (!prev) return prev;
+        return {
+          ...prev,
+          records: prev.records.map((rec) => (rec.id === updated.id ? updated : rec)),
+        };
+      });
+      setDraftStatus((prev) => {
+        const { [row.id]: _drop, ...rest } = prev;
+        return rest;
+      });
+      toast('تم تحديث حالة الحضور', 'success');
+    } catch (e) {
+      toast(e instanceof Error ? e.message : 'فشل تحديث الحالة', 'error');
+    } finally {
+      setSavingId(null);
+    }
+  };
 
   const columns: Column<RecordRow>[] = [
     {
@@ -71,12 +161,48 @@ export default function SessionDetailPage() {
     },
     { key: 'status', header: 'الحالة', render: (r) => statusPill(r.status) },
     {
+      key: 'manualStatus',
+      header: 'تعديل يدوي',
+      render: (r) => {
+        const selected = getTargetStatus(r);
+        const changed = selected !== r.status;
+        return (
+          <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+            <TextField
+              select
+              size="small"
+              value={selected}
+              onChange={(e) =>
+                setDraftStatus((prev) => ({
+                  ...prev,
+                  [r.id]: e.target.value as 'PRESENT' | 'FLAGGED' | 'ABSENT',
+                }))
+              }
+              sx={{ minWidth: 120 }}
+            >
+              <MenuItem value="PRESENT">حاضر</MenuItem>
+              <MenuItem value="FLAGGED">مشروط</MenuItem>
+              <MenuItem value="ABSENT">غائب</MenuItem>
+            </TextField>
+            <Btn
+              variant="secondary"
+              onClick={() => void saveStatus(r)}
+              disabled={!changed || savingId === r.id}
+            >
+              {savingId === r.id ? 'جارٍ الحفظ…' : 'حفظ'}
+            </Btn>
+          </Stack>
+        );
+      },
+    },
+    {
       key: 'qrsound',
-      header: 'QR/Sound',
+      header: 'QR / صوت',
       render: (r) => (
-        <Typography variant="body2" sx={{ fontFamily: "'IBM Plex Mono', monospace" }}>
-          {r.qrValid ? '✓QR' : '✗QR'} · {r.soundValid ? '✓S' : '✗S'}
-        </Typography>
+        <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
+          <VerifyChip ok={r.qrValid} label="QR" />
+          <VerifyChip ok={r.soundValid} label="صوت" />
+        </Stack>
       ),
     },
     {
@@ -93,7 +219,9 @@ export default function SessionDetailPage() {
       key: 'reason',
       header: 'السبب',
       render: (r) => (
-        <Typography variant="caption" color="text.secondary">{r.reason ?? ''}</Typography>
+        <Typography variant="caption" color="text.secondary">
+          {attendanceReasonAr(r)}
+        </Typography>
       ),
     },
   ];

@@ -1,5 +1,6 @@
 import { apiFetch } from './client.js';
 import type {
+  AttendanceRow,
   CreatedSession,
   SessionDetail,
   SessionListItem,
@@ -30,4 +31,16 @@ export function endSession(id: string): Promise<{ state: SessionState; absentMar
     `/sessions/${id}/end`,
     { method: 'POST' },
   );
+}
+
+export function updateAttendanceStatus(
+  sessionId: string,
+  recordId: string,
+  status: 'PRESENT' | 'FLAGGED' | 'ABSENT',
+  reason?: string,
+): Promise<AttendanceRow> {
+  return apiFetch<AttendanceRow>(`/sessions/${sessionId}/records/${recordId}/status`, {
+    method: 'PATCH',
+    body: { status, reason },
+  });
 }

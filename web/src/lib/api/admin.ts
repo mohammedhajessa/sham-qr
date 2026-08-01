@@ -9,6 +9,31 @@ export interface PagedResponse<T> {
   pages: number;
 }
 
+export interface AttendancePreviewRow {
+  sessionId: string;
+  groupName: string;
+  classroomName: string;
+  date: string;
+  universityNumber: string;
+  studentName: string;
+  status: string;
+  score: number;
+  qrValid: boolean;
+  soundValid: boolean;
+}
+
+export interface AttendancePreviewResponse {
+  summary: {
+    sessions: number;
+    records: number;
+    present: number;
+    flagged: number;
+    absent: number;
+  };
+  rows: AttendancePreviewRow[];
+  capped: boolean;
+}
+
 export interface AdminUser extends User {
   createdAt: string;
 }
@@ -130,6 +155,12 @@ function buildQuery(q: ListQuery): string {
 // Users -----------------------------------------------------------------------
 export const listUsers = (q: ListQuery = {}) =>
   apiFetch<PagedResponse<AdminUser>>(`/admin/users${buildQuery(q)}`);
+export const getAttendanceReportPreview = (groupId?: string) => {
+  const p = new URLSearchParams();
+  if (groupId) p.set('groupId', groupId);
+  const qs = p.toString();
+  return apiFetch<AttendancePreviewResponse>(`/admin/reports/attendance/preview${qs ? `?${qs}` : ''}`);
+};
 export const createUser = (data: {
   email: string;
   password: string;

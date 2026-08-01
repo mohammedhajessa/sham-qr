@@ -10,6 +10,38 @@ import { writeAudit } from '../services/audit.js';
 
 const router = Router();
 
+type AttendancePreviewRow = {
+  sessionId: string;
+  groupName: string;
+  classroomName: string;
+  date: string;
+  universityNumber: string;
+  studentName: string;
+  status: string;
+  score: number;
+  qrValid: boolean;
+  soundValid: boolean;
+};
+
+function statusLabelAr(status: string): string {
+  if (status === 'PRESENT') return 'حاضر';
+  if (status === 'FLAGGED') return 'مشروط';
+  return 'غائب';
+}
+
+/** ASCII-safe filename= + UTF-8 filename* (Node rejects non-ASCII in setHeader). */
+function buildAttendanceDisposition(groupName?: string): string {
+  const date = new Date().toISOString().slice(0, 10);
+  const scope = (groupName?.trim() || 'all-groups')
+    .replace(/[\\/:*?"<>|]/g, '-')
+    .replace(/\s+/g, '_');
+  const utf8Name = `attendance_${scope}_${date}.xlsx`;
+  const asciiScope =
+    scope.replace(/[^\x20-\x7E]/g, '').replace(/_+/g, '_').replace(/^_|_$/g, '') || 'group';
+  const asciiName = `attendance_${asciiScope}_${date}.xlsx`;
+  return `attachment; filename="${asciiName}"; filename*=UTF-8''${encodeURIComponent(utf8Name)}`;
+}
+
 async function resolveCollegeAndDepartment(collegeName?: string | null, departmentName?: string | null) {
   let collegeId: string | null = null;
   let departmentId: string | null = null;
@@ -305,6 +337,7 @@ router.patch('/students/:id', async (req, res, next) => {
 // Reset device binding (e.g. student replaced their phone)
 router.post('/device-bindings/:studentId/reset', async (req, res, next) => {
   try {
+    if (!req.params.studentId) throw badRequest('studentId is required');
     const binding = await prisma.deviceBinding.findUnique({
       where: { studentId: req.params.studentId },
     });
@@ -762,15 +795,14 @@ router.post('/courses', async (req, res, next) => {
 router.patch('/courses/:id', async (req, res, next) => {
   try {
     const data = updateCourseSchema.parse(req.body);
-    const patch: any = { ...data, ...(data.code ? { code: data.code.toUpperCase() } : {}) };
-    if (patch.college !== undefined || patch.department !== undefined) {
+    const patch: Record<string, unknown> = { ...data, ...(data.code ? { code: data.code.toUpperCase() } : {}) };
+    if (data.college !== undefined || data.department !== undefined) {
       const course = await prisma.course.findUnique({ where: { id: req.params.id }, include: { college: true, department: true } });
-      const { collegeId, departmentId } = await resolveCollegeAndDepartment(
-        patch.college !== undefined ? patch.college : course?.college?.name,
-        patch.department !== undefined ? patch.department : course?.department?.name
-      );
-      patch.collegeId = patch.college === null ? null : collegeId;
-      patch.departmentId = patch.department === null ? null : departmentId;
+      const collegeName = data.college !== undefined ? data.college : course?.college?.name ?? null;
+      const departmentName = data.department !== undefined ? data.department : course?.department?.name ?? null;
+      const { collegeId, departmentId } = await resolveCollegeAndDepartment(collegeName, departmentName);
+      patch.collegeId = data.college === null ? null : collegeId;
+      patch.departmentId = data.department === null ? null : departmentId;
       delete patch.college;
       delete patch.department;
     }
@@ -1325,9 +1357,67 @@ router.get('/students/:id/schedule', async (req, res, next) => {
 // Reports (Excel export)
 // ---------------------------------------------------------------------------
 
+router.get('/reports/attendance/preview', async (req, res, next) => {
+  try {
+    const groupId = typeof req.query.groupId === 'string' ? req.query.groupId : undefined;
+    const sessions = await prisma.session.findMany({
+      where: { ...(groupId ? { groupId } : {}), state: 'ENDED' },
+      include: {
+        group: true,
+        classroom: true,
+        records: { include: { student: { include: { user: true } } } },
+      },
+      orderBy: { startAt: 'desc' },
+    });
+
+    const rows: AttendancePreviewRow[] = [];
+    let present = 0;
+    let flagged = 0;
+    let absent = 0;
+
+    for (const s of sessions) {
+      for (const r of s.records) {
+        if (r.status === 'PRESENT') present += 1;
+        else if (r.status === 'FLAGGED') flagged += 1;
+        else absent += 1;
+
+        rows.push({
+          sessionId: s.id,
+          groupName: s.group.name,
+          classroomName: s.classroom.name,
+          date: s.startAt.toISOString(),
+          universityNumber: r.student.universityNumber,
+          studentName: r.student.user.fullName,
+          status: statusLabelAr(r.status),
+          score: r.verificationScore,
+          qrValid: r.qrValid,
+          soundValid: r.soundValid,
+        });
+      }
+    }
+
+    res.json({
+      summary: {
+        sessions: sessions.length,
+        records: rows.length,
+        present,
+        flagged,
+        absent,
+      },
+      rows: rows.slice(0, 100),
+      capped: rows.length > 100,
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
 router.get('/reports/attendance.xlsx', async (req, res, next) => {
   try {
     const groupId = typeof req.query.groupId === 'string' ? req.query.groupId : undefined;
+    const selectedGroup = groupId
+      ? await prisma.group.findUnique({ where: { id: groupId }, select: { name: true } })
+      : null;
     const sessions = await prisma.session.findMany({
       where: { ...(groupId ? { groupId } : {}), state: 'ENDED' },
       include: {
@@ -1341,40 +1431,71 @@ router.get('/reports/attendance.xlsx', async (req, res, next) => {
     const wb = new ExcelJS.Workbook();
     const sheet = wb.addWorksheet('Attendance');
     sheet.columns = [
-      { header: 'Session', key: 'session', width: 22 },
-      { header: 'Group', key: 'group', width: 18 },
-      { header: 'Classroom', key: 'classroom', width: 14 },
-      { header: 'Date', key: 'date', width: 20 },
-      { header: 'Univ. No', key: 'universityNumber', width: 14 },
-      { header: 'Student', key: 'student', width: 26 },
-      { header: 'Status', key: 'status', width: 10 },
-      { header: 'Score', key: 'score', width: 8 },
-      { header: 'QR', key: 'qr', width: 6 },
-      { header: 'Sound', key: 'sound', width: 8 },
+      { header: 'المجموعة', key: 'group', width: 24 },
+      { header: 'القاعة', key: 'classroom', width: 18 },
+      { header: 'التاريخ', key: 'date', width: 24 },
+      { header: 'الرقم الجامعي', key: 'universityNumber', width: 18 },
+      { header: 'الطالب', key: 'student', width: 30 },
+      { header: 'الحالة', key: 'status', width: 14 },
     ];
 
     for (const s of sessions) {
       for (const r of s.records) {
         sheet.addRow({
-          session: s.id,
           group: s.group.name,
           classroom: s.classroom.name,
-          date: s.startAt.toISOString(),
+          date: s.startAt.toLocaleString('ar-EG'),
           universityNumber: r.student.universityNumber,
           student: r.student.user.fullName,
-          status: r.status,
-          score: r.verificationScore,
-          qr: r.qrValid ? 'Y' : 'N',
-          sound: r.soundValid ? 'Y' : 'N',
+          status: statusLabelAr(r.status),
         });
       }
     }
+
+    sheet.views = [{ state: 'frozen', ySplit: 1, rightToLeft: true }];
+    sheet.autoFilter = 'A1:F1';
+
+    const headerRow = sheet.getRow(1);
+    headerRow.height = 24;
+    headerRow.eachCell((cell) => {
+      cell.font = { bold: true, color: { argb: 'FFFFFFFF' }, name: 'Arial', size: 12 };
+      cell.fill = {
+        type: 'pattern',
+        pattern: 'solid',
+        fgColor: { argb: 'FF1565C0' },
+      };
+      cell.alignment = { horizontal: 'center', vertical: 'middle' };
+      cell.border = {
+        top: { style: 'thin', color: { argb: 'FFB0BEC5' } },
+        left: { style: 'thin', color: { argb: 'FFB0BEC5' } },
+        bottom: { style: 'thin', color: { argb: 'FFB0BEC5' } },
+        right: { style: 'thin', color: { argb: 'FFB0BEC5' } },
+      };
+    });
+
+    sheet.eachRow((row, rowNumber) => {
+      if (rowNumber === 1) return;
+      row.eachCell((cell, colNumber) => {
+        const centered = colNumber === 4 || colNumber === 6;
+        cell.font = { name: 'Arial', size: 11 };
+        cell.alignment = {
+          horizontal: centered ? 'center' : 'right',
+          vertical: 'middle',
+        };
+        cell.border = {
+          top: { style: 'thin', color: { argb: 'FFE0E0E0' } },
+          left: { style: 'thin', color: { argb: 'FFE0E0E0' } },
+          bottom: { style: 'thin', color: { argb: 'FFE0E0E0' } },
+          right: { style: 'thin', color: { argb: 'FFE0E0E0' } },
+        };
+      });
+    });
 
     res.setHeader(
       'Content-Type',
       'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     );
-    res.setHeader('Content-Disposition', 'attachment; filename=attendance.xlsx');
+    res.setHeader('Content-Disposition', buildAttendanceDisposition(selectedGroup?.name));
     await wb.xlsx.write(res);
     res.end();
   } catch (err) {

@@ -125,13 +125,18 @@ export async function runVerification(req: VerifyRequest): Promise<VerificationO
   let reason: string | null = null;
   if (!soundValid) {
     status = 'FLAGGED';
-    reason = 'SOUND_MISSING';
+    reason = !qrValid ? 'فشل التحقق من QR والصوت' : 'فشل التحقق من الصوت';
+  } else if (!qrValid) {
+    status = 'FLAGGED';
+    reason = 'فشل التحقق من رمز QR';
   } else if (!geofenceValid) {
     status = 'FLAGGED';
     reason =
       geo.distanceMeters != null
-        ? `GEOFENCE_MISS (${geo.distanceMeters}m away)`
-        : 'GEOFENCE_MISS (no coordinates)';
+        ? `خارج نطاق القاعة (${geo.distanceMeters} م)`
+        : 'خارج نطاق القاعة (لا توجد إحداثيات)';
+  } else {
+    reason = 'تم التحقق من QR والصوت بنجاح';
   }
 
   const record = await prisma.attendanceRecord.create({

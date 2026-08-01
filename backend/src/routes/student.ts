@@ -44,32 +44,40 @@ router.get('/groups', async (req, res, next) => {
       },
     });
 
-    const result = await Promise.all(
-      rows.map(async (r) => {
-        const totalSessions = r.group.sessions.length;
-        const attended = await prisma.attendanceRecord.count({
-          where: {
-            studentId: student.id,
-            status: { in: ['PRESENT', 'LATE', 'FLAGGED'] },
-            session: { groupId: r.groupId, state: 'ENDED' },
-          },
-        });
-        const pct = totalSessions === 0 ? 0 : Math.round((attended / totalSessions) * 100);
-        return {
-          groupId: r.groupId,
-          name: r.group.name,
-          teacher: r.group.teacher.fullName,
-          groupType: r.group.groupType,
-          groupNumber: r.group.groupNumber,
-          courseName: r.group.course?.name ?? null,
-          courseCode: r.group.course?.code ?? null,
-          schedules: r.group.schedules,
-          totalSessions,
-          attended,
-          attendancePercent: pct,
-        };
-      }),
-    );
+    // Single query for the student's attended records across all their groups,
+    // instead of one count() per group (avoids an N+1).
+    const attended = await prisma.attendanceRecord.findMany({
+      where: {
+        studentId: student.id,
+        status: { in: ['PRESENT', 'LATE', 'FLAGGED'] },
+        session: { state: 'ENDED', groupId: { in: rows.map((r) => r.groupId) } },
+      },
+      select: { session: { select: { groupId: true } } },
+    });
+    const attendedByGroup = new Map<string, number>();
+    for (const a of attended) {
+      const gid = a.session.groupId;
+      attendedByGroup.set(gid, (attendedByGroup.get(gid) ?? 0) + 1);
+    }
+
+    const result = rows.map((r) => {
+      const totalSessions = r.group.sessions.length;
+      const attendedCount = attendedByGroup.get(r.groupId) ?? 0;
+      const pct = totalSessions === 0 ? 0 : Math.round((attendedCount / totalSessions) * 100);
+      return {
+        groupId: r.groupId,
+        name: r.group.name,
+        teacher: r.group.teacher.fullName,
+        groupType: r.group.groupType,
+        groupNumber: r.group.groupNumber,
+        courseName: r.group.course?.name ?? null,
+        courseCode: r.group.course?.code ?? null,
+        schedules: r.group.schedules,
+        totalSessions,
+        attended: attendedCount,
+        attendancePercent: pct,
+      };
+    });
     res.json(result);
   } catch (err) {
     next(err);

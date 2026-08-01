@@ -41,8 +41,11 @@ function deriveAction(verb: string, urlPath: string): string {
 function safeBody(body: unknown): Record<string, unknown> | null {
   if (!body || typeof body !== 'object') return null;
   const clone: Record<string, unknown> = { ...(body as Record<string, unknown>) };
-  // Never log secrets.
-  if ('password' in clone) clone.password = '[redacted]';
-  if ('passwordHash' in clone) clone.passwordHash = '[redacted]';
+  // Denylist by key pattern: anything credential/secret-like is redacted so
+  // future sensitive fields don't leak into the append-only audit log.
+  const SENSITIVE = /password|hash|secret|token|key/i;
+  for (const k of Object.keys(clone)) {
+    if (SENSITIVE.test(k)) clone[k] = '[redacted]';
+  }
   return clone;
 }
